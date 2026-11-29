@@ -1,6 +1,16 @@
 package app.atracker.ui.library
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.runtime.remember
+import androidx.compose.ui.zIndex
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,7 +66,7 @@ import app.atracker.ui.common.ratingText
 import app.atracker.ui.common.subtitle
 import app.atracker.ui.common.vm
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun LibraryScreen(app: ATrackerApp, onOpen: (Long) -> Unit, onDiscover: () -> Unit, onFranchises: () -> Unit, onCalendar: () -> Unit) {
     val model = vm { LibraryViewModel(app) }
@@ -67,8 +77,16 @@ fun LibraryScreen(app: ATrackerApp, onOpen: (Long) -> Unit, onDiscover: () -> Un
     val years by model.allYears.collectAsState()
     var grid by rememberSaveable { mutableStateOf(true) }
     var showFilters by rememberSaveable { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(setOf<Long>()) }
+    val selecting = selected.isNotEmpty()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val tap: (Long) -> Unit = { id -> if (selecting) selected = if (id in selected) selected - id else selected + id else onOpen(id) }
+    val hold: (Long) -> Unit = { id -> selected = selected + id }
+    // Titles removed by a filter change must not stay selected invisibly.
+    androidx.compose.runtime.LaunchedEffect(items) { selected = selected.intersect(items.map { it.media.id }.toSet()) }
 
     Column(Modifier.fillMaxSize()) {
+        if (selecting) BulkBar(app, selected, onClear = { selected = emptySet() }, onSelectAll = { selected = items.map { it.media.id }.toSet() }, scope = scope)
         Row(Modifier.fillMaxWidth().padding(16.dp, 8.dp, 8.dp, 0.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
                 value = filters.query, onValueChange = { model.update { f -> f.copy(query = it) } },
@@ -125,17 +143,21 @@ fun LibraryScreen(app: ATrackerApp, onOpen: (Long) -> Unit, onDiscover: () -> Un
                 columns = GridCells.Adaptive(110.dp), contentPadding = PaddingValues(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                gridItems(items, key = { it.media.id }) { GridCard(it, onOpen) }
+                gridItems(items, key = { it.media.id }) { GridCard(it, it.media.id in selected, tap, hold) }
             }
             else -> LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
                 items(items, key = { it.media.id }) { item ->
                     val type = MediaType.from(item.media.mediaType)
-                    MediaRow(
-                        title = item.media.title, subtitle = item.media.subtitle(), coverUrl = item.media.coverUrl,
-                        extra = LibraryStatus.from(item.entry.status).label(type) + " · " +
-                            progressText(item.entry.progress, item.media.trackedTotal(), type.progressUnit),
-                        badge = item.entry.rating?.let { "Your rating ${ratingText(it)}/10" }
-                    ) { onOpen(item.media.id) }
+                    val isSel = item.media.id in selected
+                    Box(Modifier.fillMaxWidth().background(if (isSel) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)) {
+                        MediaRow(
+                            title = item.media.title, subtitle = item.media.subtitle(), coverUrl = item.media.coverUrl,
+                            extra = LibraryStatus.from(item.entry.status).label(type) + " · " +
+                                progressText(item.entry.progress, item.media.trackedTotal(), type.progressUnit),
+                            badge = item.entry.rating?.let { "Your rating ${ratingText(it)}/10" }
+                        ) { }
+                        Box(Modifier.matchParentSize().combinedClickable(onClick = { tap(item.media.id) }, onLongClick = { hold(item.media.id) }, onClickLabel = if (selecting) "Select" else "Open", onLongClickLabel = "Select for bulk edit"))
+                    }
                 }
             }
         }
@@ -143,11 +165,14 @@ fun LibraryScreen(app: ATrackerApp, onOpen: (Long) -> Unit, onDiscover: () -> Un
 }
 
 @Composable
-private fun GridCard(item: LibraryItem, onOpen: (Long) -> Unit) {
+@OptIn(ExperimentalFoundationApi::class)
+private fun GridCard(item: LibraryItem, selected: Boolean, onTap: (Long) -> Unit, onHold: (Long) -> Unit) {
     val type = MediaType.from(item.media.mediaType)
     val total = item.media.trackedTotal()
-    Column(Modifier.clickable { onOpen(item.media.id) }) {
+    Column(Modifier.combinedClickable(onClick = { onTap(item.media.id) }, onLongClick = { onHold(item.media.id) }, onLongClickLabel = "Select for bulk edit")
+        .background(if (selected) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)) {
         Box(Modifier.fillMaxWidth().aspectRatio(0.7f)) {
+            if (selected) Icon(Icons.Filled.CheckCircle, "Selected", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.align(Alignment.TopStart).padding(6.dp).zIndex(1f))
             Cover(item.media.coverUrl, Modifier.fillMaxSize(), corner = 10.dp)
             if (item.entry.favorite) {
                 Icon(Icons.Filled.Favorite, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp))
@@ -159,4 +184,52 @@ private fun GridCard(item: LibraryItem, onOpen: (Long) -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
         )
     }
+}
+
+@Composable
+private fun BulkBar(app: ATrackerApp, selected: Set<Long>, onClear: () -> Unit, onSelectAll: () -> Unit, scope: kotlinx.coroutines.CoroutineScope) {
+    var statusMenu by remember { mutableStateOf(false) }
+    var listDialog by remember { mutableStateOf(false) }
+    var confirmRemove by remember { mutableStateOf(false) }
+    val lists by app.database.listDao().observeSummaries().collectAsState(initial = emptyList())
+    val repo = app.libraryRepository
+    Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primaryContainer).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onClear) { Icon(Icons.Filled.Close, "Cancel selection") }
+        Text("${selected.size} selected", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+        androidx.compose.material3.TextButton(onClick = onSelectAll) { Text("All") }
+        Box {
+            androidx.compose.material3.TextButton(onClick = { statusMenu = true }) { Text("Status") }
+            androidx.compose.material3.DropdownMenu(statusMenu, { statusMenu = false }) {
+                LibraryStatus.entries.forEach { st ->
+                    androidx.compose.material3.DropdownMenuItem(text = { Text(st.chipLabel(null)) }, onClick = {
+                        statusMenu = false
+                        scope.launch { selected.forEach { repo.setStatus(it, st) } }
+                        onClear()
+                    })
+                }
+            }
+        }
+        IconButton(onClick = { scope.launch { selected.forEach { repo.setFavorite(it, true) } }; onClear() }) { Icon(Icons.Filled.Favorite, "Favourite selected") }
+        IconButton(onClick = { listDialog = true }) { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Add selected to a list") }
+        IconButton(onClick = { confirmRemove = true }) { Icon(Icons.Filled.Delete, "Remove selected from library") }
+    }
+    if (listDialog) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { listDialog = false }, title = { Text("Add ${selected.size} titles to…") },
+        text = {
+            if (lists.isEmpty()) Text("You have no lists yet. Create one from the profile menu → Custom lists.")
+            else Column { lists.forEach { l ->
+                androidx.compose.material3.TextButton(onClick = {
+                    scope.launch { selected.forEach { app.database.listDao().addItem(app.atracker.data.db.CustomListItemEntity(l.id, it, 0, System.currentTimeMillis())) } }
+                    listDialog = false; onClear()
+                }) { Text(l.name) }
+            } }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { listDialog = false }) { Text("Cancel") } }
+    )
+    if (confirmRemove) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirmRemove = false }, title = { Text("Remove ${selected.size} titles?") },
+        text = { Text("They leave your library. Their tracking history is kept.") },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { scope.launch { selected.forEach { repo.removeFromLibrary(it) } }; confirmRemove = false; onClear() }) { Text("Remove") } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmRemove = false }) { Text("Cancel") } }
+    )
 }
