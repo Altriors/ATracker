@@ -21,6 +21,7 @@ class MangaDexProvider(
     private val coverBaseUrl: String = "https://uploads.mangadex.org"
 ) : MetadataProvider {
     override val id = Providers.MANGADEX
+    override fun lastResponse(): String = http.lastResponse
     override val displayName = "MangaDex"
 
     override fun supports(type: MediaType) =

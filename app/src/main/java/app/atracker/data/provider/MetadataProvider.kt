@@ -27,6 +27,9 @@ interface MetadataProvider {
     /** Full details for one title, or null when the provider no longer has it. */
     suspend fun detail(externalId: String): MediaMetadata?
 
+    /** What the server last answered (status and start of the body), for diagnostics. */
+    fun lastResponse(): String = ""
+
     /** Browse lists for the Discover screen. Providers without browse support return empty. */
     suspend fun browse(kind: BrowseKind, type: MediaType, page: Int = 1): List<MediaMetadata> = emptyList()
 }

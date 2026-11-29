@@ -34,6 +34,12 @@ class NewProvidersTest {
         assertEquals(listOf("9"), p.search("x", MediaType.LIGHT_NOVEL).map { it.externalId })
     }
 
+    @Test fun kitsuAnimeFallbackFindsAttackOnTitan() = runBlocking {
+        val body = """{"data":[{"id":"7442","attributes":{"canonicalTitle":"Attack on Titan","titles":{"en":"Attack on Titan","ja_jp":"進撃の巨人"},"subtype":"TV","status":"finished","episodeCount":25,"startDate":"2013-04-07","averageRating":"84.1"}}]}"""
+        val r = KitsuProvider(Fixtures.http { 200 to body }).search("Attack on Titan", MediaType.ANIME)
+        assertEquals(1, r.size); assertEquals(MediaType.ANIME, r[0].mediaType); assertEquals(25, r[0].totalEpisodes); assertEquals("anime:7442", r[0].externalId)
+    }
+
     private val mu = """{"results":[
       {"record":{"series_id":55,"title":"Overgeared (Novel)","url":"https://mu/55","description":"Grid.","image":{"url":{"original":"https://mu/o.jpg"}},"type":"Novel","year":"2014","bayesian_rating":8.1,"genres":[{"genre":"Fantasy"}]}},
       {"record":{"series_id":56,"title":"Some Doujin","type":"Doujinshi","genres":[]}},

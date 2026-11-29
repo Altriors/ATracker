@@ -30,7 +30,9 @@ data class SearchOutcome(
     /** providers whose results come from an older cache because the request failed. */
     val staleProviders: Set<String>,
     /** provider id -> number of results it returned (for diagnostics when nothing is found). */
-    val counts: Map<String, Int> = emptyMap()
+    val counts: Map<String, Int> = emptyMap(),
+    /** provider id -> raw server answer, filled only for providers that returned nothing. */
+    val debug: Map<String, String> = emptyMap()
 )
 
 data class RefreshReport(val updated: Int, val failed: List<String>)
@@ -62,7 +64,8 @@ class CatalogueRepository(
                 p.id to attempt { cached("search", p, type, q, page, searchTtlMs) { p.search(q, type, page) } }
             }
         }.awaitAll()
-        collect(local, results)
+        val out = collect(local, results)
+        out.copy(debug = active.filter { (out.counts[it.id] ?: 0) == 0 && it.id !in out.errors }.associate { it.id to it.lastResponse() })
     }
 
     suspend fun browse(kind: BrowseKind, type: MediaType, page: Int = 1): SearchOutcome = coroutineScope {

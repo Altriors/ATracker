@@ -20,6 +20,7 @@ class MangaUpdatesProvider(
     private val baseUrl: String = "https://api.mangaupdates.com/v1"
 ) : MetadataProvider {
     override val id = Providers.MANGAUPDATES
+    override fun lastResponse(): String = http.lastResponse
     override val displayName = "MangaUpdates"
 
     override fun supports(type: MediaType) =

@@ -23,6 +23,7 @@ class WikidataProvider(
     private val apiUrl: String = "https://www.wikidata.org/w/api.php"
 ) : MetadataProvider {
     override val id = Providers.WIKIDATA
+    override fun lastResponse(): String = http.lastResponse
     override val displayName = "Wikidata"
 
     override fun supports(type: MediaType) = type == MediaType.WEB_NOVEL || type == MediaType.LIGHT_NOVEL

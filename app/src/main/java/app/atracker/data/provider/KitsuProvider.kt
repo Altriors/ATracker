@@ -19,9 +19,11 @@ class KitsuProvider(
     private val baseUrl: String = "https://kitsu.io/api/edge"
 ) : MetadataProvider {
     override val id = Providers.KITSU
+    override fun lastResponse(): String = http.lastResponse
     override val displayName = "Kitsu"
 
-    override fun supports(type: MediaType) = type != MediaType.ANIME
+    /** Anime is included as a second source in case AniList is unreachable or blocked on the user's network. */
+    override fun supports(type: MediaType) = true
 
     private fun subtypeFor(type: MediaType?): String? = when (type) {
         MediaType.MANGA -> "manga"
@@ -32,24 +34,60 @@ class KitsuProvider(
     }
 
     override suspend fun search(query: String, type: MediaType?, page: Int): List<MediaMetadata> {
-        if (query.isBlank() || (type != null && !supports(type))) return emptyList()
+        if (query.isBlank()) return emptyList()
+        if (type == MediaType.ANIME) return searchAnime(query, page)
         val url = baseUrl.toHttpUrl().newBuilder().addPathSegment("manga")
             .addQueryParameter("filter[text]", query.trim())
             .addQueryParameter("page[limit]", "20")
             .addQueryParameter("page[offset]", ((page - 1) * 20).toString())
             .also { b -> subtypeFor(type)?.let { b.addQueryParameter("filter[subtype]", it) } }
             .build().toString()
-        return parseList(http.get(url), type)
+        val manga = parseList(http.get(url), type)
+        return if (type == null) manga + searchAnime(query, page) else manga
+    }
+
+    private suspend fun searchAnime(query: String, page: Int): List<MediaMetadata> {
+        val url = baseUrl.toHttpUrl().newBuilder().addPathSegment("anime")
+            .addQueryParameter("filter[text]", query.trim())
+            .addQueryParameter("page[limit]", "20")
+            .addQueryParameter("page[offset]", ((page - 1) * 20).toString())
+            .build().toString()
+        val data = lenientJson.parseToJsonElement(http.get(url))["data"].arr() ?: throw ProviderException("Kitsu returned no result list")
+        return data.mapNotNull { it.obj()?.let(::parseAnime) }
+    }
+
+    internal fun parseAnime(m: JsonObject): MediaMetadata? {
+        val kitsuId = m["id"].str() ?: return null
+        val a = m["attributes"].obj() ?: return null
+        val titles = a["titles"].obj()
+        val title = titles?.get("en").str() ?: a["canonicalTitle"].str() ?: titles?.get("en_jp").str() ?: return null
+        val status = when (a["status"].str()) {
+            "current" -> PublicationStatus.ONGOING
+            "finished" -> PublicationStatus.COMPLETED
+            "upcoming", "unreleased", "tba" -> PublicationStatus.UPCOMING
+            else -> PublicationStatus.UNKNOWN
+        }
+        val start = a["startDate"].str()
+        val alt = listOfNotNull(titles?.get("en_jp").str(), a["canonicalTitle"].str(), titles?.get("ja_jp").str()).filter { it != title }.distinct()
+        return MediaMetadata(
+            provider = Providers.KITSU, externalId = "anime:$kitsuId", mediaType = MediaType.ANIME, title = title,
+            format = a["subtype"].str()?.uppercase(), titleNative = titles?.get("ja_jp").str(), alternativeTitles = alt,
+            synopsis = cleanText(a["synopsis"].str()), coverUrl = a["posterImage"]["large"].str() ?: a["posterImage"]["original"].str(),
+            pubStatus = status, totalEpisodes = a["episodeCount"].int()?.takeIf { it > 0 },
+            startDate = start, endDate = a["endDate"].str(), startYear = start?.take(4)?.toIntOrNull(),
+            averageScore = a["averageRating"].str()?.toDoubleOrNull()?.toInt(), sourceUrl = "https://kitsu.io/anime/$kitsuId"
+        )
     }
 
     override suspend fun detail(externalId: String): MediaMetadata? {
-        val url = baseUrl.toHttpUrl().newBuilder().addPathSegment("manga").addPathSegment(externalId).build().toString()
+        val isAnime = externalId.startsWith("anime:")
+        val url = baseUrl.toHttpUrl().newBuilder().addPathSegment(if (isAnime) "anime" else "manga").addPathSegment(externalId.removePrefix("anime:")).build().toString()
         val data = lenientJson.parseToJsonElement(http.get(url))["data"].obj() ?: return null
-        return parse(data, null)
+        return if (isAnime) parseAnime(data) else parse(data, null)
     }
 
     override suspend fun browse(kind: BrowseKind, type: MediaType, page: Int): List<MediaMetadata> {
-        if (!supports(type)) return emptyList()
+        if (type == MediaType.ANIME) return emptyList() // AniList handles anime browse; Kitsu is only a search fallback
         val url = baseUrl.toHttpUrl().newBuilder().addPathSegment("manga")
             .addQueryParameter("page[limit]", "20")
             .addQueryParameter("page[offset]", ((page - 1) * 20).toString())

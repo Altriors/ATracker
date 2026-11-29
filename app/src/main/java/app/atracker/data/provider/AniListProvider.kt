@@ -32,6 +32,7 @@ class AniListProvider(
     private val endpoint: String = "https://graphql.anilist.co"
 ) : MetadataProvider {
     override val id = Providers.ANILIST
+    override fun lastResponse(): String = http.lastResponse
     override val displayName = "AniList"
 
     override fun supports(type: MediaType) = type != MediaType.WEB_NOVEL

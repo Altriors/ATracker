@@ -117,10 +117,8 @@ class MalImportViewModel(private val app: ATrackerApp) : ViewModel() {
     fun importFile(context: Context, uri: Uri) = run("MAL_XML") { say ->
         say("Reading the export file…")
         val stream = context.contentResolver.openInputStream(uri) ?: throw IllegalStateException("Could not open that file.")
-        val name = uri.lastPathSegment.orEmpty()
-        val records = stream.use { s ->
-            if (name.endsWith(".gz")) java.util.zip.GZIPInputStream(s).use { MalXml.parse(it) } else MalXml.parse(s)
-        }
+        // The file picker does not give a real file name, so detect gzip by its magic bytes (1F 8B).
+        val records = stream.use { raw -> MalXml.parseMaybeGzip(raw) }
         Pair(records, null)
     }
 

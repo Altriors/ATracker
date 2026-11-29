@@ -41,6 +41,10 @@ class ApiHttp(
     private val backoffMs: Long = 1500,
     private val maxRetryAfterMs: Long = 30_000
 ) {
+    /** Last HTTP status and the start of the body, kept so an empty search can show what the server actually said. */
+    @Volatile var lastResponse: String = ""
+        private set
+
     private class Raw(val code: Int, val retryAfterSec: Long?, val body: String)
 
     suspend fun get(url: String): String = execute(Request.Builder().url(url).get())
@@ -59,6 +63,7 @@ class ApiHttp(
                         Raw(it.code, it.header("Retry-After")?.toLongOrNull(), it.body?.string().orEmpty())
                     }
                 }
+                lastResponse = "HTTP ${raw.code}, ${raw.body.length} bytes: " + raw.body.take(160).replace('\n', ' ')
                 when {
                     raw.code in 200..299 -> return raw.body
                     raw.code == 429 -> {

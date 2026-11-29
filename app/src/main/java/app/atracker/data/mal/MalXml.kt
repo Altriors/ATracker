@@ -9,6 +9,15 @@ import javax.xml.parsers.DocumentBuilderFactory
 object MalXml {
     class ParseException(message: String) : Exception(message)
 
+    /** Accepts the plain .xml or the .xml.gz that MyAnimeList's export button downloads. */
+    fun parseMaybeGzip(input: InputStream): List<MalRecord> {
+        val buffered = java.io.BufferedInputStream(input)
+        buffered.mark(2)
+        val b0 = buffered.read(); val b1 = buffered.read()
+        buffered.reset()
+        return if (b0 == 0x1f && b1 == 0x8b) java.util.zip.GZIPInputStream(buffered).use { parse(it) } else parse(buffered)
+    }
+
     fun parse(input: InputStream): List<MalRecord> {
         val factory = DocumentBuilderFactory.newInstance()
         // An export is untrusted input: no DTDs, no external entities.

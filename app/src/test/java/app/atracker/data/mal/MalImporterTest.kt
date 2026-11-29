@@ -50,6 +50,14 @@ class MalImporterTest {
         assertNull(m.score); assertNull(m.total); assertEquals(36, m.volumes); assertEquals(LibraryStatus.CURRENT, m.status)
     }
 
+    @Test fun readsGzippedExportWithoutRelyingOnFileName() {
+        val bos = java.io.ByteArrayOutputStream()
+        java.util.zip.GZIPOutputStream(bos).use { it.write(xml.toByteArray()) }
+        val r = MalXml.parseMaybeGzip(bos.toByteArray().inputStream())
+        assertEquals(2, r.size)
+        assertEquals(2, MalXml.parseMaybeGzip(xml.byteInputStream()).size)
+    }
+
     @Test fun rejectsNonMalFile() {
         try { MalXml.parse("<html/>".byteInputStream()); throw AssertionError("should fail") } catch (e: MalXml.ParseException) { assertTrue(true) }
     }
