@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.atracker.ATrackerApp
+import app.atracker.data.db.CustomListItemEntity
 import app.atracker.data.LibrarySort
 import app.atracker.data.db.LibraryItem
 import app.atracker.data.trackedTotal
@@ -219,7 +220,7 @@ private fun BulkBar(app: ATrackerApp, selected: Set<Long>, onClear: () -> Unit, 
             if (lists.isEmpty()) Text("You have no lists yet. Create one from the profile menu → Custom lists.")
             else Column { lists.forEach { l ->
                 androidx.compose.material3.TextButton(onClick = {
-                    scope.launch { selected.forEach { app.database.listDao().addItem(app.atracker.data.db.CustomListItemEntity(l.id, it, 0, System.currentTimeMillis())) } }
+                    scope.launch { selected.forEach { app.database.listDao().addItem(CustomListItemEntity(l.id, it, 0, System.currentTimeMillis())) } }
                     listDialog = false; onClear()
                 }) { Text(l.name) }
             } }
