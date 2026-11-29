@@ -18,7 +18,7 @@ class NewProvidersTest {
     ]}"""
 
     @Test fun kitsuSplitsNovelsByOriginalLanguageAndNeverInventsCounts() = runBlocking {
-        val p = KitsuProvider(Fixtures.http { 200 to kitsuNovels })
+        val p = KitsuProvider(Fixtures.http { req -> if (req.url.encodedPath.endsWith("/anime")) 200 to """{"data":[]}""" else 200 to kitsuNovels })
         val r = p.search("novel", null)
         assertEquals(2, r.size) // doujin is not a tracked category
         val web = r.first { it.externalId == "2334" }
