@@ -37,6 +37,7 @@ class ApiHttp(
     private val limiter: RateLimiter,
     private val client: OkHttpClient = defaultClient,
     private val userAgent: String = "ATracker/0.1 (personal Android app)",
+    private val accept: String = "application/json",
     private val maxAttempts: Int = 3,
     private val backoffMs: Long = 1500,
     private val maxRetryAfterMs: Long = 30_000
@@ -53,7 +54,7 @@ class ApiHttp(
         execute(Request.Builder().url(url).post(json.toRequestBody("application/json".toMediaType())))
 
     private suspend fun execute(builder: Request.Builder): String {
-        val request = builder.header("User-Agent", userAgent).header("Accept", "application/json").build()
+        val request = builder.header("User-Agent", userAgent).header("Accept", accept).build()
         var lastError: Exception? = null
         for (attempt in 1..maxAttempts) {
             limiter.acquire()

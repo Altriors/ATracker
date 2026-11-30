@@ -166,12 +166,12 @@ class CatalogueRepository(
         val t0 = System.currentTimeMillis()
         try {
             val r = p.search(q, type, 1)
-            "${p.displayName}: OK, ${r.size} results for “$q” (${System.currentTimeMillis() - t0} ms)" +
+            "${p.displayName}: OK, ${r.size} results for “$q” (${System.currentTimeMillis() - t0} ms)" + (if (r.isEmpty()) " — server said: ${p.lastResponse()}" else "") +
                 (r.firstOrNull()?.let { " — first: ${it.title}" } ?: "")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            "${p.displayName}: FAILED — ${e.javaClass.simpleName}: ${e.message}"
+            "${p.displayName}: FAILED — ${e.javaClass.simpleName}: ${e.message} (server said: ${p.lastResponse()})"
         }
     }
 
@@ -180,7 +180,8 @@ class CatalogueRepository(
         fun defaultProviders(): List<MetadataProvider> = listOf(
             AniListProvider(ApiHttp(RateLimiter(2_200))),
             MangaDexProvider(ApiHttp(RateLimiter(300))),
-            KitsuProvider(ApiHttp(RateLimiter(400))),
+            // Kitsu answers HTTP 406 unless the JSON:API media type is requested.
+            KitsuProvider(ApiHttp(RateLimiter(400), accept = "application/vnd.api+json")),
             MangaUpdatesProvider(ApiHttp(RateLimiter(500))),
             WikidataProvider(ApiHttp(RateLimiter(250)))
         )

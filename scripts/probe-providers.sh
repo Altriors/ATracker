@@ -1,20 +1,15 @@
 #!/bin/bash
-# Research round 5: MAL feasibility + id mapping for imports.
-UA="ATracker-research/0.1"
-echo "### MAL API reachability, no credentials"
-curl -s -m 25 -w ' [HTTP %{http_code}]\n' -A "$UA" "https://api.myanimelist.net/v2/anime?q=naruto&limit=1" | head -c 400; echo
-echo "### MAL API with a bogus client id"
-curl -s -m 25 -w ' [HTTP %{http_code}]\n' -A "$UA" -H "X-MAL-CLIENT-ID: 00000000000000000000000000000000" "https://api.myanimelist.net/v2/anime?q=naruto&limit=1" | head -c 400; echo
-echo "### MAL OAuth authorize endpoint reachability"
-curl -s -m 25 -o /dev/null -w 'HTTP %{http_code}\n' -A "$UA" "https://myanimelist.net/v1/oauth2/authorize?response_type=code&client_id=x&code_challenge=$(printf 'a%.0s' {1..50})"
-echo "### MAL XML export / profile pages are not API; skip"
-echo "### ANILIST idMal batch lookup (resolve imported MAL ids to covers/metadata)"
-curl -s -m 25 -A "$UA" -H 'Content-Type: application/json' -d '{"query":"{A:Page(perPage:5){media(idMal_in:[1,5114,16498],type:ANIME){id idMal title{romaji} coverImage{large} episodes}} M:Page(perPage:5){media(idMal_in:[2,13,44347],type:MANGA){id idMal format countryOfOrigin title{romaji} coverImage{large} chapters volumes}}}"}' https://graphql.anilist.co | jq -c '.' | head -c 1800; echo
-echo "### MAL ids that AniList lacks (web novel?): Lord of the Mysteries novel MAL manga id?"
-curl -s -m 25 -A "$UA" -H 'Content-Type: application/json' -d '{"query":"{Page(perPage:5){media(idMal_in:[132663,114229],type:MANGA){id idMal format title{romaji}}}}"}' https://graphql.anilist.co | jq -c '.data' | head -c 600; echo
-echo "### ANILIST public list by username (alternative import)"
-curl -s -m 25 -A "$UA" -H 'Content-Type: application/json' -d '{"query":"{MediaListCollection(userName:\"Josh\",type:ANIME,status:COMPLETED,perChunk:2,chunk:1){hasNextChunk lists{name entries{status score(format:POINT_10) progress media{id idMal title{romaji}}}}}}"}' https://graphql.anilist.co | jq -c '.' | head -c 900; echo
-echo "### KITSU mapping from MAL manga id"
-curl -s -m 25 -A "$UA" -G "https://kitsu.io/api/edge/mappings" --data-urlencode "filter[externalSite]=myanimelist/manga" --data-urlencode "filter[externalId]=44347" --data-urlencode "include=item" | jq -c '{data:[.data[]?|{id,site:.attributes.externalSite,ext:.attributes.externalId}],inc:[.included[]?|{id,t:.attributes.canonicalTitle,sub:.attributes.subtype}]}' | head -c 600; echo
-echo "### KITSU can it be bulk-filtered by many MAL ids? (rate / limit)"
-curl -s -m 25 -D - -o /dev/null -A "$UA" "https://kitsu.io/api/edge/manga?page%5Blimit%5D=1" | grep -i -E "^(HTTP|x-ratelimit|retry)"
+# Round 6: Kitsu content negotiation (HTTP 406 on the phone) and bulk MAL-id mapping.
+UA="ATracker-probe/0.1"
+echo "### Kitsu with Accept: application/json (what the app sent)"
+curl -s -m 25 -o /dev/null -w 'HTTP %{http_code}\n' -A "$UA" -H 'Accept: application/json' "https://kitsu.io/api/edge/anime?filter%5Btext%5D=attack%20on%20titan&page%5Blimit%5D=2"
+echo "### Kitsu with Accept: application/vnd.api+json"
+curl -s -m 25 -w ' [HTTP %{http_code}]\n' -A "$UA" -H 'Accept: application/vnd.api+json' "https://kitsu.io/api/edge/anime?filter%5Btext%5D=attack%20on%20titan&page%5Blimit%5D=2" | jq -c '[.data[]?|{id,t:.attributes.canonicalTitle,sub:.attributes.subtype,eps:.attributes.episodeCount,img:.attributes.posterImage.large}]' | head -c 700; echo
+echo "### Kitsu manga search with vnd.api+json (novel)"
+curl -s -m 25 -A "$UA" -H 'Accept: application/vnd.api+json' "https://kitsu.io/api/edge/manga?filter%5Btext%5D=lord%20of%20the%20mysteries&filter%5Bsubtype%5D=novel&page%5Blimit%5D=2" | jq -c '[.data[]?|{id,t:.attributes.canonicalTitle,ch:.attributes.chapterCount}]' | head -c 500; echo
+echo "### Kitsu mappings, MANY MAL anime ids at once, include item"
+curl -s -m 25 -w ' [HTTP %{http_code}]\n' -A "$UA" -H 'Accept: application/vnd.api+json' -G "https://kitsu.io/api/edge/mappings" --data-urlencode "filter[externalSite]=myanimelist/anime" --data-urlencode "filter[externalId]=16498,5114,38101" --data-urlencode "include=item" --data-urlencode "page[limit]=20" | jq -c '{n:(.data|length),map:[.data[]?|{ext:.attributes.externalId,item:.relationships.item.data}],inc:[.included[]?|{id,t:.attributes.canonicalTitle,img:.attributes.posterImage.small}]}' | head -c 900; echo
+echo "### Kitsu mappings, manga ids"
+curl -s -m 25 -A "$UA" -H 'Accept: application/vnd.api+json' -G "https://kitsu.io/api/edge/mappings" --data-urlencode "filter[externalSite]=myanimelist/manga" --data-urlencode "filter[externalId]=86337,44347" --data-urlencode "include=item" --data-urlencode "page[limit]=20" | jq -c '{n:(.data|length),inc:[.included[]?|{id,t:.attributes.canonicalTitle,sub:.attributes.subtype}]}' | head -c 600; echo
+echo "### AniList raw reply for Attack on Titan, from a GitHub runner (for comparison with the phone)"
+curl -s -m 25 -A "$UA" -H 'Content-Type: application/json' -d '{"query":"query($q:String){Page(perPage:3){media(search:$q,type:ANIME){id title{romaji} coverImage{large}}}}","variables":{"q":"Attack on Titan"}}' https://graphql.anilist.co | head -c 500; echo
