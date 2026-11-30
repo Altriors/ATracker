@@ -35,6 +35,7 @@ sealed interface ImportUi {
     data class Preview(val plan: ImportPlan, val source: String, val policy: ConflictPolicy, val note: String?) : ImportUi
     data class Done(val report: ImportReport) : ImportUi
     data class Error(val message: String) : ImportUi
+    data class Info(val message: String) : ImportUi
 }
 
 const val KEY_MAL_CLIENT_ID = "mal_client_id"
@@ -44,7 +45,8 @@ class MalImportViewModel(private val app: ATrackerApp) : ViewModel() {
     private val settings = app.database.settingDao()
     private val importer = MalImporter(
         app.database, app.mediaRepository,
-        app.catalogueRepository.providers.filterIsInstance<AniListProvider>().firstOrNull()
+        app.catalogueRepository.providers.filterIsInstance<AniListProvider>().firstOrNull(),
+        app.catalogueRepository.providers.filterIsInstance<app.atracker.data.provider.KitsuProvider>().firstOrNull()
     )
 
     val clientId: StateFlow<String?> = settings.observe(KEY_MAL_CLIENT_ID).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -160,6 +162,19 @@ class MalImportViewModel(private val app: ATrackerApp) : ViewModel() {
             try { _ui.value = ImportUi.Done(importer.commit(p.plan, p.source, p.policy)) }
             catch (e: CancellationException) { throw e }
             catch (e: Exception) { _ui.value = ImportUi.Error("Import stopped: ${e.message}. Titles already imported are kept; run it again to finish. Nothing is duplicated.") }
+        }
+    }
+
+    /** Looks up covers and details for titles that were imported from MAL data only. */
+    fun enrich() {
+        viewModelScope.launch {
+            _ui.value = ImportUi.Working("Looking up covers and details…")
+            try {
+                val (matched, total) = importer.enrichUnmatched { _ui.value = ImportUi.Working(it) }
+                _ui.value = ImportUi.Info(if (total == 0) "Every imported title already has online details." else "Matched $matched of $total titles. The rest could not be found online; they keep MAL's data and you can run this again later.")
+            } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                _ui.value = ImportUi.Error(e.message ?: e.javaClass.simpleName)
+            }
         }
     }
 

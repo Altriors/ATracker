@@ -4,6 +4,7 @@ import app.atracker.domain.MediaMetadata
 import app.atracker.domain.MediaType
 import app.atracker.domain.Providers
 import app.atracker.domain.PublicationStatus
+import app.atracker.domain.SourceRef
 import kotlinx.serialization.json.JsonObject
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
@@ -44,6 +45,31 @@ class KitsuProvider(
             .build().toString()
         val manga = parseList(http.get(url), type)
         return if (type == null) manga + searchAnime(query, page) else manga
+    }
+
+    /**
+     * Resolves MyAnimeList ids to Kitsu titles (with covers) in batches of 20, using Kitsu's own id mappings.
+     * Ids Kitsu does not map are simply absent from the result.
+     */
+    suspend fun lookupByMalIds(malIds: List<Int>, anime: Boolean): List<MediaMetadata> {
+        val kind = if (anime) "anime" else "manga"
+        val out = ArrayList<MediaMetadata>()
+        for (chunk in malIds.distinct().chunked(20)) {
+            val url = baseUrl.toHttpUrl().newBuilder().addPathSegment("mappings")
+                .addQueryParameter("filter[externalSite]", "myanimelist/$kind")
+                .addQueryParameter("filter[externalId]", chunk.joinToString(","))
+                .addQueryParameter("include", "item").addQueryParameter("page[limit]", "20").build().toString()
+            val root = lenientJson.parseToJsonElement(http.get(url))
+            val items = root["included"].arr().orEmpty().mapNotNull { it.obj() }.associateBy { it["id"].str() }
+            for (m in root["data"].arr().orEmpty()) {
+                val malId = m["attributes"]["externalId"].str() ?: continue
+                val itemId = m["relationships"]["item"]["data"]["id"].str() ?: continue
+                val item = items[itemId] ?: continue
+                val meta = (if (anime) parseAnime(item) else parse(item, null)) ?: continue
+                out += meta.copy(crossRefs = meta.crossRefs + SourceRef(Providers.MAL, "$kind:$malId"))
+            }
+        }
+        return out
     }
 
     private suspend fun searchAnime(query: String, page: Int): List<MediaMetadata> {

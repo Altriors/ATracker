@@ -11,6 +11,8 @@ import app.atracker.data.db.LibraryTagEntity
 import app.atracker.data.db.MediaSourceEntity
 import app.atracker.data.db.UserTagEntity
 import app.atracker.data.provider.AniListProvider
+import app.atracker.data.provider.KitsuProvider
+import app.atracker.data.provider.ProviderException
 import app.atracker.domain.ActivityType
 import app.atracker.domain.LibraryStatus
 import app.atracker.domain.MediaMetadata
@@ -27,6 +29,7 @@ class MalImporter(
     private val db: AppDatabase,
     private val media: MediaRepository,
     private val anilist: AniListProvider?,
+    private val kitsu: KitsuProvider? = null,
     private val clock: () -> Long = System::currentTimeMillis
 ) {
     suspend fun plan(records: List<MalRecord>, onProgress: (String) -> Unit = {}): ImportPlan {
@@ -38,19 +41,25 @@ class MalImporter(
         // 1. Titles whose MAL id is already known locally need no online lookup.
         val unknown = unique.filter { db.mediaDao().findIdBySource(Providers.MAL, it.externalId) == null }
 
-        // 2. Match the rest by MAL id on AniList (batch), never by title.
-        if (anilist != null) {
-            for (kind in MalKind.entries) {
-                val ids = unknown.filter { it.kind == kind }.map { it.malId }
-                if (ids.isEmpty()) continue
-                onProgress("Matching ${ids.size} ${kind.key} titles on AniList…")
-                anilist.lookupByMalIds(ids, kind == MalKind.ANIME).forEach { m ->
-                    m.crossRefs.firstOrNull { it.provider == Providers.MAL }?.let { metaByKey[it.externalId] = m }
+        // 2. Match the rest by MAL id: AniList first, then Kitsu's id mappings for whatever is left.
+        //    A source that fails is skipped (with a note), never allowed to abort the whole import.
+        val failures = ArrayList<String>()
+        for (kind in MalKind.entries) {
+            val ids = unknown.filter { it.kind == kind }.map { it.malId }
+            if (ids.isEmpty()) continue
+            onProgress("Matching ${ids.size} ${kind.key} titles on AniList…")
+            lookup("AniList", failures) { anilist?.lookupByMalIds(ids, kind == MalKind.ANIME) }.forEach { m ->
+                m.crossRefs.firstOrNull { it.provider == Providers.MAL }?.let { metaByKey[it.externalId] = m }
+            }
+            val left = ids.filter { "${kind.key}:$it" !in metaByKey }
+            if (left.isNotEmpty() && kitsu != null) {
+                onProgress("Matching ${left.size} ${kind.key} titles on Kitsu…")
+                lookup("Kitsu", failures) { kitsu.lookupByMalIds(left, kind == MalKind.ANIME) }.forEach { m ->
+                    m.crossRefs.firstOrNull { it.provider == Providers.MAL }?.let { metaByKey.putIfAbsent(it.externalId, m) }
                 }
             }
-        } else if (unknown.isNotEmpty()) {
-            note = (note?.plus(" ") ?: "") + "Online matching was unavailable; unmatched titles use MAL's own data."
         }
+        if (failures.isNotEmpty()) note = (note?.plus(" ") ?: "") + failures.distinct().joinToString(" ") + " Titles that could not be matched are imported with MAL's data and can be matched later."
 
         val items = unique.map { r ->
             val existingByMal = db.mediaDao().findIdBySource(Providers.MAL, r.externalId)
@@ -71,6 +80,40 @@ class MalImporter(
             }
         }
         return ImportPlan(items, note)
+    }
+
+    private suspend fun lookup(name: String, failures: MutableList<String>, f: suspend () -> List<MediaMetadata>?): List<MediaMetadata> =
+        try { f().orEmpty() } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            failures += "$name could not be reached (${e.message ?: e.javaClass.simpleName})."; emptyList()
+        }
+
+    /**
+     * Finds online metadata (covers, totals, genres) for titles that were imported from MAL data only.
+     * Progress, scores and notes are untouched. Returns how many titles were matched.
+     */
+    suspend fun enrichUnmatched(onProgress: (String) -> Unit = {}): Pair<Int, Int> {
+        val rows = db.importDao().malOnlySources()
+        var matched = 0
+        val failures = ArrayList<String>()
+        for (kind in MalKind.entries) {
+            val of = rows.filter { it.externalId.startsWith(kind.key + ":") }
+            val ids = of.mapNotNull { it.externalId.substringAfter(':').toIntOrNull() }
+            if (ids.isEmpty()) continue
+            val found = HashMap<String, MediaMetadata>()
+            onProgress("Matching ${ids.size} ${kind.key} titles on AniList…")
+            lookup("AniList", failures) { anilist?.lookupByMalIds(ids, kind == MalKind.ANIME) }.forEach { m ->
+                m.crossRefs.firstOrNull { it.provider == Providers.MAL }?.let { found[it.externalId] = m }
+            }
+            val left = ids.filter { "${kind.key}:$it" !in found }
+            if (left.isNotEmpty() && kitsu != null) {
+                onProgress("Matching ${left.size} ${kind.key} titles on Kitsu…")
+                lookup("Kitsu", failures) { kitsu.lookupByMalIds(left, kind == MalKind.ANIME) }.forEach { m ->
+                    m.crossRefs.firstOrNull { it.provider == Providers.MAL }?.let { found.putIfAbsent(it.externalId, m) }
+                }
+            }
+            for (row in of) found[row.externalId]?.let { if (media.adoptMetadata(row.mediaId, it)) matched++ }
+        }
+        return matched to rows.size
     }
 
     private fun typeFor(r: MalRecord, meta: MediaMetadata?): MediaType = meta?.mediaType

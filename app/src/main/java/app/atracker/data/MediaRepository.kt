@@ -65,6 +65,22 @@ class MediaRepository(
         id
     }
 
+    /**
+     * Attaches online metadata to a title that was created from MyAnimeList data only. The media id stays the
+     * same, so progress, scores, notes and history are untouched. Returns false when nothing was changed.
+     */
+    suspend fun adoptMetadata(id: Long, meta: MediaMetadata): Boolean = db.withTransaction {
+        val old = media.getById(id) ?: return@withTransaction false
+        if (!old.isManual) return@withTransaction false
+        val owner = media.findIdBySource(meta.provider, meta.externalId)
+        if (owner != null && owner != id) return@withTransaction false
+        val now = clock()
+        if (owner == null) media.insertSource(MediaSourceEntity(mediaId = id, provider = meta.provider, externalId = meta.externalId, url = meta.sourceUrl, fetchedAt = now))
+        media.update(meta.toEntity(id = id, createdAt = old.createdAt, now = now))
+        replaceDetails(id, meta)
+        true
+    }
+
     private suspend fun replaceDetails(id: Long, meta: MediaMetadata) {
         if (meta.alternativeTitles.isNotEmpty()) {
             media.clearTitles(id)

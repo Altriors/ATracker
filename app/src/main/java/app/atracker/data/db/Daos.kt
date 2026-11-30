@@ -353,6 +353,10 @@ data class ReleaseRow(
 
 @Dao
 interface ImportDao {
+    /** MAL source rows of titles that exist only from MAL data (no online catalogue match yet). */
+    @Query("SELECT s.* FROM media_source s JOIN media m ON m.id = s.mediaId WHERE s.provider = 'mal' AND m.isManual = 1")
+    suspend fun malOnlySources(): List<MediaSourceEntity>
+
     @Insert suspend fun insertRun(run: ImportRunEntity): Long
     @Update suspend fun updateRun(run: ImportRunEntity)
     @Insert suspend fun insertRecords(records: List<ImportRecordEntity>)

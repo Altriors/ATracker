@@ -161,6 +161,18 @@ fun MalImportScreen(app: ATrackerApp, onBack: () -> Unit) {
                             TextButton(onClick = model::reset) { Text("Dismiss") }
                         } }
                     }
+                    if (s is ImportUi.Info) item {
+                        Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) {
+                            Text(s.message); TextButton(onClick = model::reset) { Text("OK") }
+                        } }
+                    }
+                    item {
+                        Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Covers and details", style = MaterialTheme.typography.titleMedium)
+                            Text("Titles imported from MyAnimeList show no cover until they are matched with AniList or Kitsu. Your progress and scores are never touched.", style = MaterialTheme.typography.bodyMedium)
+                            Button(onClick = model::enrich) { Text("Find covers for imported titles") }
+                        } }
+                    }
                     item {
                         Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("Import an export file", style = MaterialTheme.typography.titleMedium)

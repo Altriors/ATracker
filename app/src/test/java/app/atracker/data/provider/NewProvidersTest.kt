@@ -40,6 +40,15 @@ class NewProvidersTest {
         assertEquals(1, r.size); assertEquals(MediaType.ANIME, r[0].mediaType); assertEquals(25, r[0].totalEpisodes); assertEquals("anime:7442", r[0].externalId)
     }
 
+    @Test fun kitsuLookupByMalIdTagsResultsWithTheMalId() = runBlocking {
+        val body = """{"data":[{"id":"m1","attributes":{"externalSite":"myanimelist/anime","externalId":"16498"},"relationships":{"item":{"data":{"type":"anime","id":"7442"}}}}],
+          "included":[{"id":"7442","type":"anime","attributes":{"canonicalTitle":"Attack on Titan","titles":{"en":"Attack on Titan"},"subtype":"TV","episodeCount":25,"posterImage":{"large":"https://k/aot.jpg"}}}]}"""
+        val r = KitsuProvider(Fixtures.http { 200 to body }).lookupByMalIds(listOf(16498), true)
+        assertEquals(1, r.size); assertEquals("anime:7442", r[0].externalId)
+        assertTrue(r[0].crossRefs.any { it.provider == "mal" && it.externalId == "anime:16498" })
+        assertEquals("https://k/aot.jpg", r[0].coverUrl)
+    }
+
     private val mu = """{"results":[
       {"record":{"series_id":55,"title":"Overgeared (Novel)","url":"https://mu/55","description":"Grid.","image":{"url":{"original":"https://mu/o.jpg"}},"type":"Novel","year":"2014","bayesian_rating":8.1,"genres":[{"genre":"Fantasy"}]}},
       {"record":{"series_id":56,"title":"Some Doujin","type":"Doujinshi","genres":[]}},
