@@ -1,5 +1,7 @@
 package app.atracker.ui.home
 
+import app.atracker.data.backup.AutoBackup
+import app.atracker.domain.Streak
 import app.atracker.data.UpdateChecker
 import app.atracker.data.UpdateInfo
 import app.atracker.data.db.AppSettingEntity
@@ -85,6 +87,27 @@ fun HomeScreen(app: ATrackerApp, onOpen: (Long) -> Unit, onDiscover: () -> Unit)
     }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        item {
+            val now = System.currentTimeMillis()
+            val events by androidx.compose.runtime.remember { app.database.activityDao().observeBetween(now - 120L * 86_400_000L, now + 86_400_000L) }.collectAsState(initial = emptyList())
+            val streak = Streak.compute(events.filter { it.voidedAt == null }.map { it.timestamp })
+            if (streak > 0) androidx.compose.material3.AssistChip(
+                onClick = {}, label = { Text(if (streak == 1) "1-day streak — keep it going!" else "$streak-day streak!") },
+                modifier = Modifier.padding(16.dp, 8.dp, 16.dp, 0.dp)
+            )
+        }
+        item {
+            val lastBackup by androidx.compose.runtime.remember { app.database.settingDao().observe(AutoBackup.KEY_LAST) }.collectAsState(initial = "x")
+            val ageDays = lastBackup?.toLongOrNull()?.let { (System.currentTimeMillis() - it) / 86_400_000L }
+            if (lastBackup != "x" && (ageDays == null || ageDays >= 14) && items.size >= 5) {
+                androidx.compose.material3.Card(Modifier.fillMaxWidth().padding(16.dp, 8.dp, 16.dp, 0.dp)) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("Back up your library", style = MaterialTheme.typography.titleSmall)
+                        Text(if (ageDays == null) "You have never made a backup. Settings → Backup saves everything to a file you keep." else "Your last backup was $ageDays days ago. Settings → Backup takes a few seconds.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
         update?.let { u ->
             item {
                 androidx.compose.material3.Card(Modifier.fillMaxWidth().padding(16.dp)) {
