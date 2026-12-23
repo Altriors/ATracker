@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.ViewCarousel
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -46,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -76,7 +78,9 @@ fun LibraryScreen(app: ATrackerApp, onOpen: (Long) -> Unit, onDiscover: () -> Un
     val total by model.totalCount.collectAsState()
     val genres by model.allGenres.collectAsState()
     val years by model.allYears.collectAsState()
-    var grid by rememberSaveable { mutableStateOf(true) }
+    // 0 = grid, 1 = list, 2 = cover flow (3D carousel)
+    var mode by rememberSaveable { mutableStateOf(0) }
+    val grid = mode == 0
     var showFilters by rememberSaveable { mutableStateOf(false) }
     var selected by remember { mutableStateOf(setOf<Long>()) }
     val selecting = selected.isNotEmpty()
@@ -97,8 +101,8 @@ fun LibraryScreen(app: ATrackerApp, onOpen: (Long) -> Unit, onDiscover: () -> Un
             androidx.compose.material3.TextButton(onClick = onFranchises) { Text("Franchises") }
             val calendarOn by app.database.settingDao().observe("calendar.enabled").collectAsState(initial = null)
             if (calendarOn != "off") androidx.compose.material3.TextButton(onClick = onCalendar) { Text("Calendar") }
-            IconButton(onClick = { grid = !grid }) {
-                Icon(if (grid) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.GridView, if (grid) "List view" else "Grid view")
+            IconButton(onClick = { mode = (mode + 1) % 3 }) {
+                Icon(when (mode) { 0 -> Icons.AutoMirrored.Filled.ViewList; 1 -> Icons.Filled.ViewCarousel; else -> Icons.Filled.GridView }, when (mode) { 0 -> "List view"; 1 -> "Cover flow view"; else -> "Grid view" })
             }
         }
         LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -140,6 +144,7 @@ fun LibraryScreen(app: ATrackerApp, onOpen: (Long) -> Unit, onDiscover: () -> Un
                 action = { androidx.compose.material3.Button(onClick = onDiscover) { Text("Discover titles") } }
             )
             items.isEmpty() -> EmptyState("Nothing matches", "Try removing a filter or changing the search.")
+            mode == 2 -> CoverFlow(items, tap)
             grid -> LazyVerticalGrid(
                 columns = GridCells.Adaptive(110.dp), contentPadding = PaddingValues(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -233,4 +238,38 @@ private fun BulkBar(app: ATrackerApp, selected: Set<Long>, onClear: () -> Unit, 
         confirmButton = { androidx.compose.material3.TextButton(onClick = { scope.launch { selected.forEach { repo.removeFromLibrary(it) } }; confirmRemove = false; onClear() }) { Text("Remove") } },
         dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmRemove = false }) { Text("Cancel") } }
     )
+}
+
+/** 3D cover flow: swipe through your library; the centred cover faces you, the others tilt away. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun CoverFlow(items: List<LibraryItem>, onTap: (Long) -> Unit) {
+    val pager = androidx.compose.foundation.pager.rememberPagerState { items.size }
+    Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        androidx.compose.foundation.pager.HorizontalPager(
+            state = pager, modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 96.dp), pageSpacing = (-40).dp, verticalAlignment = Alignment.CenterVertically
+        ) { page ->
+            val item = items[page]
+            Box(
+                Modifier.fillMaxWidth().aspectRatio(0.68f)
+                    .graphicsLayer {
+                        val off = ((pager.currentPage - page) + pager.currentPageOffsetFraction).coerceIn(-2f, 2f)
+                        rotationY = off * 38f
+                        val sc = 1f - 0.22f * kotlin.math.abs(off).coerceAtMost(1f)
+                        scaleX = sc; scaleY = sc
+                        alpha = 1f - 0.35f * kotlin.math.abs(off).coerceAtMost(1f)
+                        cameraDistance = 16f * density
+                    }
+                    .clickable { onTap(item.media.id) }
+            ) { app.atracker.ui.common.Cover(item.media.coverUrl, Modifier.fillMaxSize(), corner = 14.dp) }
+        }
+        val cur = items.getOrNull(pager.currentPage)
+        if (cur != null) {
+            val type = MediaType.from(cur.media.mediaType)
+            Text(cur.media.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, modifier = Modifier.padding(16.dp, 8.dp, 16.dp, 0.dp))
+            Text(LibraryStatus.from(cur.entry.status).label(type) + " · " + progressText(cur.entry.progress, cur.media.trackedTotal(), type.progressUnit),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 16.dp))
+        }
+    }
 }

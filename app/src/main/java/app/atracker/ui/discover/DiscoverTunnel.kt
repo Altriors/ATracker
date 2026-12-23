@@ -75,11 +75,20 @@ fun DiscoverTunnel(
         }
     }
 
-    Box(modifier.background(Brush.radialGradient(listOf(Color(0xFF241A5C), Color(0xFF0A0818))))) {
+    Box(modifier.background(Brush.radialGradient(listOf(Color(0xFFFF9AE0), Color(0xFF9D5CFF), Color(0xFF4A3BD6), Color(0xFF1B2A8F))))) {
         // Star streaks radiating from the vanishing point.
         Canvas(Modifier.fillMaxSize()) {
             val c = Offset(size.width / 2, size.height / 2)
             val reach = max(size.width, size.height)
+            // Soft, slowly drifting colour glows so the tunnel feels bright and alive.
+            val glows = listOf(Color(0xFF7DF9FF) to 0f, Color(0xFFFFD66B) to 2.1f, Color(0xFFFF6FB5) to 4.2f)
+            for ((col, off) in glows) {
+                val a = spin * 0.5f + phase * 2f + off
+                val gc = c + Offset(cos(a) * size.width * 0.28f, sin(a) * size.height * 0.22f)
+                drawCircle(Brush.radialGradient(listOf(col.copy(alpha = 0.40f), Color.Transparent), gc, reach * 0.45f), reach * 0.45f, gc)
+            }
+            drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.55f), Color.Transparent), c, reach * 0.22f), reach * 0.22f, c)
+            val streak = listOf(Color.White, Color(0xFFBFF7FF), Color(0xFFFFE9A8), Color(0xFFFFC4EE))
             for (i in 0 until 70) {
                 val ang = (i * 2.399963f) + spin
                 val z = ((phase * 3f + (i * 0.6180339f)) % 1f)
@@ -87,7 +96,7 @@ fun DiscoverTunnel(
                 val r2 = reach * (z * z + 0.06f * z) * 0.9f + 4f
                 val a = (z * 1.4f).coerceIn(0f, 1f) * 0.85f
                 drawLine(
-                    Color.White.copy(alpha = a), c + Offset(cos(ang) * r1, sin(ang) * r1), c + Offset(cos(ang) * r2, sin(ang) * r2),
+                    streak[i % streak.size].copy(alpha = a), c + Offset(cos(ang) * r1, sin(ang) * r1), c + Offset(cos(ang) * r2, sin(ang) * r2),
                     strokeWidth = 1f + 3f * z
                 )
             }

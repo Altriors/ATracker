@@ -123,15 +123,20 @@ fun HomeScreen(app: ATrackerApp, onOpen: (Long) -> Unit, onDiscover: () -> Unit)
         if (planned.isNotEmpty()) item {
             // "Surprise me": a random title from your plan-to-watch/read list; the shuffle button picks another.
             var pick by androidx.compose.runtime.remember(planned.size) { androidx.compose.runtime.mutableStateOf(planned.random()) }
+            var spinning by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            val spinScope = androidx.compose.runtime.rememberCoroutineScope()
             androidx.compose.material3.Card(Modifier.fillMaxWidth().padding(16.dp, 12.dp, 16.dp, 0.dp)) {
                 androidx.compose.foundation.layout.Row(Modifier.padding(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Cover(pick.media.coverUrl, Modifier.size(width = 64.dp, height = 92.dp).clickable { onOpen(pick.media.id) }, corner = 8.dp)
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text("Can't decide? Surprise me", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Text("Can't decide? Spin the wheel", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         Text(pick.media.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text("From your ${planned.size} planned titles", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    androidx.compose.material3.FilledTonalButton(onClick = { pick = planned.random() }) { Text("Shuffle") }
+                    androidx.compose.material3.FilledTonalButton(enabled = !spinning, onClick = {
+                        // Roulette: covers flick past quickly, then slow down and land on the pick.
+                        spinScope.launch { spinning = true; var d = 40L; repeat(14) { pick = planned.random(); kotlinx.coroutines.delay(d); d += 28 }; spinning = false }
+                    }) { Text(if (spinning) "…" else "Spin") }
                 }
             }
         }
