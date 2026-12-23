@@ -1,5 +1,6 @@
 package app.atracker.ui.home
 
+import app.atracker.ui.common.ratingText
 import app.atracker.data.backup.AutoBackup
 import app.atracker.domain.Streak
 import app.atracker.data.UpdateChecker
@@ -73,6 +74,7 @@ fun HomeScreen(app: ATrackerApp, onOpen: (Long) -> Unit, onDiscover: () -> Unit)
     val current = items.filter { it.entry.status == LibraryStatus.CURRENT.name }.sortedByDescending { it.entry.lastActivityAt ?: it.entry.updatedAt }
 
     val ctx = androidx.compose.ui.platform.LocalContext.current
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     var update by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<UpdateInfo?>(null) }
     // Quiet once-a-day check; a failure (offline) is ignored.
     androidx.compose.runtime.LaunchedEffect(Unit) {
@@ -119,6 +121,20 @@ fun HomeScreen(app: ATrackerApp, onOpen: (Long) -> Unit, onDiscover: () -> Unit)
                 }
             }
         }
+        item {
+            val year = java.time.Year.now().value
+            val zone = java.time.ZoneId.systemDefault()
+            val doneThisYear = items.filter { e -> e.entry.completedAt?.let { java.time.Instant.ofEpochMilli(it).atZone(zone).year == year } == true }
+            if (doneThisYear.isNotEmpty()) androidx.compose.material3.Card(Modifier.fillMaxWidth().padding(16.dp, 8.dp, 16.dp, 0.dp)) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("Your $year so far", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                    val top = doneThisYear.groupingBy { MediaType.from(it.media.mediaType).label }.eachCount().maxByOrNull { it.value }
+                    Text("${doneThisYear.size} titles finished" + (top?.let { " · mostly ${it.key} (${it.value})" } ?: ""), style = MaterialTheme.typography.bodyMedium)
+                    val best = doneThisYear.filter { it.entry.rating != null }.maxByOrNull { it.entry.rating ?: 0 }
+                    if (best != null) Text("Highest rated: ${best.media.title} (${ratingText(best.entry.rating)})", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
         val planned = items.filter { it.entry.status == LibraryStatus.PLANNED.name }
         if (planned.isNotEmpty()) item {
             // "Surprise me": a random title from your plan-to-watch/read list; the shuffle button picks another.
@@ -154,7 +170,7 @@ fun HomeScreen(app: ATrackerApp, onOpen: (Long) -> Unit, onDiscover: () -> Unit)
             item { Header("Continue") }
             item {
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(current.take(12), key = { "c${it.media.id}" }) { ContinueCard(it, onOpen, model::plusOne) }
+                    items(current.take(12), key = { "c${it.media.id}" }) { ContinueCard(it, onOpen) { id -> haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); model.plusOne(id) } }
                 }
             }
         }

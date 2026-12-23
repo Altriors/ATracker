@@ -61,6 +61,8 @@ fun DiscoverTunnel(
     var phase by remember { mutableFloatStateOf(0f) }
     var spin by remember { mutableFloatStateOf(0f) }
     var selected by remember { mutableStateOf<MediaMetadata?>(null) }
+    var speed by remember { mutableFloatStateOf(0.24f) }  // laps per second of the card ring
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val paused = selected != null
     val slots = min(items.size, 10)
 
@@ -71,33 +73,33 @@ fun DiscoverTunnel(
             val now = withFrameNanos { it }
             val dt = (now - last) / 1_000_000_000f
             last = now
-            phase += dt * 0.085f
+            phase += dt * speed
         }
     }
 
-    Box(modifier.background(Brush.radialGradient(listOf(Color(0xFFFF9AE0), Color(0xFF9D5CFF), Color(0xFF4A3BD6), Color(0xFF1B2A8F))))) {
-        // Star streaks radiating from the vanishing point.
+    val palette = remember { listOf(Color.White, Color(0xFF7DF9FF), Color(0xFFFF7AD9), Color(0xFFFFD166), Color(0xFFA78BFF)) }
+    Box(modifier.background(Brush.linearGradient(listOf(Color(0xFF1B1464), Color(0xFF5B2BD6), Color(0xFFC13CC0), Color(0xFFFF8A4C))))) {
         Canvas(Modifier.fillMaxSize()) {
             val c = Offset(size.width / 2, size.height / 2)
             val reach = max(size.width, size.height)
-            // Soft, slowly drifting colour glows so the tunnel feels bright and alive.
-            val glows = listOf(Color(0xFF7DF9FF) to 0f, Color(0xFFFFD66B) to 2.1f, Color(0xFFFF6FB5) to 4.2f)
-            for ((col, off) in glows) {
-                val a = spin * 0.5f + phase * 2f + off
-                val gc = c + Offset(cos(a) * size.width * 0.28f, sin(a) * size.height * 0.22f)
-                drawCircle(Brush.radialGradient(listOf(col.copy(alpha = 0.40f), Color.Transparent), gc, reach * 0.45f), reach * 0.45f, gc)
+            // Bright core glow
+            drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.85f), Color(0xFF7DF9FF).copy(alpha = 0.35f), Color.Transparent), center = c, radius = reach * 0.45f), radius = reach * 0.45f, center = c)
+            // Tunnel rings rushing outward
+            for (i in 0 until 7) {
+                val z = (phase * 1.5f + i / 7f) % 1f
+                drawCircle(Color.White.copy(alpha = (1f - z) * 0.35f * z * 3f), radius = reach * z * z * 0.8f + 2f, center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f + 6f * z))
             }
-            drawCircle(Brush.radialGradient(listOf(Color.White.copy(alpha = 0.55f), Color.Transparent), c, reach * 0.22f), reach * 0.22f, c)
-            val streak = listOf(Color.White, Color(0xFFBFF7FF), Color(0xFFFFE9A8), Color(0xFFFFC4EE))
-            for (i in 0 until 70) {
+            // Coloured star streaks; they stretch with speed.
+            val stretch = 0.05f + speed * 0.5f
+            for (i in 0 until 90) {
                 val ang = (i * 2.399963f) + spin
                 val z = ((phase * 3f + (i * 0.6180339f)) % 1f)
-                val r1 = reach * z * z * 0.9f
-                val r2 = reach * (z * z + 0.06f * z) * 0.9f + 4f
-                val a = (z * 1.4f).coerceIn(0f, 1f) * 0.85f
+                val r1 = reach * z * z * 0.95f
+                val r2 = reach * (z * z + stretch * z) * 0.95f + 4f
+                val a = (z * 1.6f).coerceIn(0f, 1f)
                 drawLine(
-                    streak[i % streak.size].copy(alpha = a), c + Offset(cos(ang) * r1, sin(ang) * r1), c + Offset(cos(ang) * r2, sin(ang) * r2),
-                    strokeWidth = 1f + 3f * z
+                    palette[i % palette.size].copy(alpha = a), c + Offset(cos(ang) * r1, sin(ang) * r1), c + Offset(cos(ang) * r2, sin(ang) * r2),
+                    strokeWidth = 1.5f + 4f * z, cap = androidx.compose.ui.graphics.StrokeCap.Round
                 )
             }
         }
@@ -133,9 +135,15 @@ fun DiscoverTunnel(
                                 this.rotationZ = (cos(ang) * 6f)
                                 this.cameraDistance = 24f * density
                             }
-                            .clickable { selected = item }
+                            .clickable { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); selected = item }
                     ) { Cover(item.coverUrl, Modifier.fillMaxSize(), corner = 12.dp) }
                 }
+            }
+        }
+
+        Row(Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+            listOf("Cruise" to 0.14f, "Warp" to 0.24f, "Hyper" to 0.5f).forEach { (label, v) ->
+                androidx.compose.material3.FilterChip(selected = speed == v, onClick = { speed = v }, label = { Text(label) }, modifier = Modifier.padding(start = 6.dp))
             }
         }
 
