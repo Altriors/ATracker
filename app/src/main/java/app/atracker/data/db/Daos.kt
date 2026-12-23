@@ -16,6 +16,8 @@ data class LibraryItem(
     @Relation(parentColumn = "mediaId", entityColumn = "id") val media: MediaEntity
 )
 
+data class KnownSource(val provider: String, val externalId: String)
+
 data class ListSummary(val id: Long, val name: String, val count: Int)
 
 data class MediaSourceRef(val provider: String, val externalId: String)
@@ -157,6 +159,13 @@ interface MediaDao {
 
 @Dao
 interface LibraryDao {
+    /** Online ids and titles of everything already in the library, so Discover only suggests new titles. */
+    @Query("SELECT s.provider AS provider, s.externalId AS externalId FROM media_source s JOIN library_entry l ON l.mediaId = s.mediaId")
+    suspend fun librarySources(): List<KnownSource>
+
+    @Query("SELECT m.title FROM media m JOIN library_entry l ON l.mediaId = m.id")
+    suspend fun libraryTitles(): List<String>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entry: LibraryEntryEntity)
 

@@ -1,6 +1,7 @@
 package app.atracker.ui.discover
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -63,8 +64,48 @@ fun DiscoverScreen(app: ATrackerApp, onOpen: (Long) -> Unit, onManual: (String) 
     var addedMessage by remember { mutableStateOf<String?>(null) }
     val history by model.history.collectAsState()
 
+    var tunnelOn by remember { mutableStateOf(true) }
+    val tunnel by model.tunnel.collectAsState()
+    if (tunnelOn && state.query.isBlank()) {
+        Column(Modifier.fillMaxSize().testTag("discover-tunnel")) {
+            OutlinedTextField(
+                value = state.query, onValueChange = model::setQuery,
+                modifier = Modifier.fillMaxWidth().padding(16.dp, 12.dp, 16.dp, 4.dp), singleLine = true,
+                placeholder = { Text("Search anime, manga, manhwa, novels…") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { model.submit() })
+            )
+            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { FilterChip(selected = state.type == null, onClick = { model.setType(null) }, label = { Text("All") }) }
+                items(MediaType.entries.toList()) { t -> FilterChip(selected = state.type == t, onClick = { model.setType(t) }, label = { Text(t.label) }) }
+            }
+            Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.TextButton(onClick = model::loadTunnel) { Text("New mix") }
+                androidx.compose.material3.TextButton(onClick = { tunnelOn = false }) { Text("List view") }
+                Text("Titles you haven't added. Drag to steer, tap a cover.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                when {
+                    tunnel.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    tunnel.items.isEmpty() -> Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        Text(tunnel.message ?: "Nothing to show yet.", textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        OutlinedButton(onClick = model::loadTunnel) { Text("Try again") }
+                    }
+                    else -> DiscoverTunnel(
+                        tunnel.items, modifier = Modifier.fillMaxSize(),
+                        onOpen = { m -> scope.launch { try { val id = model.open(m); withContext(Dispatchers.Main.immediate) { onOpen(id) } } catch (e: Exception) { openError = "Could not open title: ${e.message}" } } },
+                        onAdd = { m -> scope.launch { try { model.addToLibrary(m); addedMessage = "Added “${m.title}” to your library." } catch (e: Exception) { openError = "Could not add title: ${e.message}" } } }
+                    )
+                }
+                (addedMessage ?: openError)?.let { Text(it, Modifier.align(Alignment.TopCenter).padding(8.dp), color = MaterialTheme.colorScheme.primary) }
+            }
+        }
+        return
+    }
+
     LazyColumn(Modifier.fillMaxSize().testTag("discover-list"), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
+            androidx.compose.material3.TextButton(onClick = { tunnelOn = true; model.setQuery("") }, modifier = Modifier.padding(start = 8.dp)) { Text("Back to tunnel") }
             OutlinedTextField(
                 value = state.query,
                 onValueChange = model::setQuery,

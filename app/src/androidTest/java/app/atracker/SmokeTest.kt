@@ -64,6 +64,8 @@ class SmokeTest {
         shot("01-home-empty")
 
         rule.onAllNodesWithText("Discover").onFirst().performClick()
+        shot("02a-tunnel")
+        rule.onNodeWithText("List view").performClick()
         // The manual button only appears once the initial online browse has finished (success or error).
         rule.waitUntil(timeoutMillis = 90_000) {
             try {

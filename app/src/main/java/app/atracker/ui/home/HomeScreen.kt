@@ -140,7 +140,7 @@ fun HomeScreen(app: ATrackerApp, onOpen: (Long) -> Unit, onDiscover: () -> Unit)
             item { Header("Almost finished") }
             item { Shelf(almost.take(12), onOpen) }
         }
-        val topRated = items.filter { (it.entry.rating ?: 0) >= 9 }.sortedByDescending { it.entry.rating }
+        val topRated = items.filter { (it.entry.rating ?: 0) >= 90 }.sortedByDescending { it.entry.rating }
         if (topRated.isNotEmpty()) {
             item { Header("Your top rated") }
             item { Shelf(topRated.take(12), onOpen) }

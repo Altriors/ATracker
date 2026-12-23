@@ -15,6 +15,8 @@ import app.atracker.domain.MediaType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -28,6 +30,8 @@ data class DiscoverState(
     val outcome: SearchOutcome? = null,
     val filters: DiscoverFilters = DiscoverFilters()
 )
+
+data class TunnelState(val loading: Boolean = false, val items: List<MediaMetadata> = emptyList(), val message: String? = null)
 
 class DiscoverViewModel(private val app: ATrackerApp) : ViewModel() {
     private val _state = MutableStateFlow(DiscoverState())
@@ -63,11 +67,51 @@ class DiscoverViewModel(private val app: ATrackerApp) : ViewModel() {
         return app.libraryRepository.addToLibrary(id)
     }
 
+    private val _tunnel = MutableStateFlow(TunnelState())
+    val tunnel: StateFlow<TunnelState> = _tunnel.asStateFlow()
+    private var tunnelJob: Job? = null
+
+    /**
+     * Fills the tunnel with titles from the online catalogues that are NOT in the library: a random page of
+     * popular or recently released titles per category, covers only, shuffled. Every call gives a different mix.
+     */
+    fun loadTunnel() {
+        tunnelJob?.cancel()
+        tunnelJob = viewModelScope.launch {
+            _tunnel.value = TunnelState(loading = true)
+            val chosen = _state.value.type
+            val types = if (chosen != null) listOf(chosen) else listOf(MediaType.ANIME, MediaType.MANGA, MediaType.MANHWA, MediaType.MANHUA, MediaType.LIGHT_NOVEL)
+            if (types.all { it == MediaType.WEB_NOVEL }) {
+                _tunnel.value = TunnelState(message = "Web novels can't be browsed online. Pick another category, or search by name.")
+                return@launch
+            }
+            try {
+                val lib = app.database.libraryDao()
+                val knownIds = lib.librarySources().map { it.provider to it.externalId }.toSet()
+                val knownTitles = lib.libraryTitles().map { it.lowercase() }.toSet()
+                val outcomes = types.map { t ->
+                    async {
+                        val kind = if (kotlin.random.Random.nextInt(3) == 0) BrowseKind.RECENT else BrowseKind.POPULAR
+                        try { app.catalogueRepository.browse(kind, t, kotlin.random.Random.nextInt(1, 6)) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+                    }
+                }.awaitAll().filterNotNull()
+                val items = outcomes.flatMap { it.remote }
+                    .filter { it.coverUrl != null && (it.provider to it.externalId) !in knownIds && it.title.lowercase() !in knownTitles }
+                    .distinctBy { it.title.lowercase() }.shuffled().take(36)
+                val errors = outcomes.flatMap { it.errors.entries }.joinToString { "${it.key}: ${it.value}" }
+                _tunnel.value = if (items.isEmpty()) TunnelState(message = "Nothing new could be loaded." + (if (errors.isNotEmpty()) " ($errors)" else " Check your connection and try again."))
+                else TunnelState(items = items)
+            } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                _tunnel.value = TunnelState(message = "Could not load: ${e.message ?: e.javaClass.simpleName}")
+            }
+        }
+    }
+
     companion object { const val KEY_HISTORY = "search_history"; const val MAX_HISTORY = 15 }
 
-    init { reload() }
+    init { reload(); loadTunnel() }
 
-    fun setType(t: MediaType?) { _state.update { it.copy(type = t, outcome = null) }; reload() }
+    fun setType(t: MediaType?) { _state.update { it.copy(type = t, outcome = null) }; reload(); loadTunnel() }
     fun setKind(k: BrowseKind) { _state.update { it.copy(kind = k, outcome = null) }; reload() }
     private var debounce: Job? = null
 
