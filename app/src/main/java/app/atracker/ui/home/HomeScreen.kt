@@ -96,6 +96,32 @@ fun HomeScreen(app: ATrackerApp, onOpen: (Long) -> Unit, onDiscover: () -> Unit)
                 }
             }
         }
+        val planned = items.filter { it.entry.status == LibraryStatus.PLANNED.name }
+        if (planned.isNotEmpty()) item {
+            // "Surprise me": a random title from your plan-to-watch/read list; the shuffle button picks another.
+            var pick by androidx.compose.runtime.remember(planned.size) { androidx.compose.runtime.mutableStateOf(planned.random()) }
+            androidx.compose.material3.Card(Modifier.fillMaxWidth().padding(16.dp, 12.dp, 16.dp, 0.dp)) {
+                androidx.compose.foundation.layout.Row(Modifier.padding(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Cover(pick.media.coverUrl, Modifier.size(width = 64.dp, height = 92.dp).clickable { onOpen(pick.media.id) }, corner = 8.dp)
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                        Text("Can't decide? Surprise me", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Text(pick.media.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text("From your ${planned.size} planned titles", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    androidx.compose.material3.FilledTonalButton(onClick = { pick = planned.random() }) { Text("Shuffle") }
+                }
+            }
+        }
+        val almost = current.filter { val t = it.media.trackedTotal(); t != null && t > 0 && it.entry.progress.toFloat() / t >= 0.75f && it.entry.progress < t }
+        if (almost.isNotEmpty()) {
+            item { Header("Almost finished") }
+            item { Shelf(almost.take(12), onOpen) }
+        }
+        val topRated = items.filter { (it.entry.rating ?: 0) >= 9 }.sortedByDescending { it.entry.rating }
+        if (topRated.isNotEmpty()) {
+            item { Header("Your top rated") }
+            item { Shelf(topRated.take(12), onOpen) }
+        }
         if (current.isNotEmpty()) {
             item { Header("Continue") }
             item {
