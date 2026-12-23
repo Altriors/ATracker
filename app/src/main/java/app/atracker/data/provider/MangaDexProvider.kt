@@ -66,8 +66,9 @@ class MangaDexProvider(
 
     private fun addCommon(b: okhttp3.HttpUrl.Builder) {
         INCLUDES.forEach { b.addQueryParameter("includes[]", it) }
-        // Erotica and pornographic titles are excluded by default.
-        listOf("safe", "suggestive").forEach { b.addQueryParameter("contentRating[]", it) }
+        // Erotica and pornographic titles are included unless the owner turned adult content off.
+        val ratings = if (ContentFilter.allowAdult) listOf("safe", "suggestive", "erotica", "pornographic") else listOf("safe", "suggestive")
+        ratings.forEach { b.addQueryParameter("contentRating[]", it) }
     }
 
     private fun parseList(body: String): List<MediaMetadata> =

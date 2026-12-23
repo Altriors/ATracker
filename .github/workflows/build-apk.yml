@@ -110,7 +110,7 @@ jobs:
         run: |
           git tag -f latest
           git push -f origin latest
-          NOTES="Build ${{ github.run_number }} from commit ${GITHUB_SHA::7}. ${TEST_TOTAL} unit tests passed. Emulator UI tests are run separately at milestones (see the Emulator UI tests workflow). Install over the previous version; do not uninstall first."
+          NOTES="Build ${{ github.run_number }} from commit ${GITHUB_SHA::7}. What's new: $(git log -1 --pretty=%s). ${TEST_TOTAL} unit tests passed. Emulator UI tests are run separately at milestones (see the Emulator UI tests workflow). Install over the previous version; do not uninstall first."
           if gh release view latest > /dev/null 2>&1; then
             gh release edit latest --prerelease --title "ATracker (latest build)" --notes "$NOTES"
           else

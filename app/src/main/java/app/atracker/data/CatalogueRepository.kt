@@ -138,7 +138,7 @@ class CatalogueRepository(
         kind: String, p: MetadataProvider, type: MediaType?, q: String, page: Int, ttl: Long,
         loader: suspend () -> List<MediaMetadata>
     ): Cached {
-        val key = "$kind|${p.id}|${type?.name}|${q.lowercase()}|$page"
+        val key = "$kind|${p.id}|${type?.name}|${q.lowercase()}|$page|a${if (app.atracker.data.provider.ContentFilter.allowAdult) 1 else 0}"
         val now = clock()
         val dao = db.cacheDao()
         val entry = dao.get(key)

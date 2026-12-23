@@ -1,5 +1,8 @@
 package app.atracker.ui.settings
 
+import app.atracker.data.UpdateChecker
+import app.atracker.data.UpdateInfo
+import app.atracker.data.provider.ContentFilter
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -17,6 +20,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -203,6 +207,12 @@ fun SettingsScreen(app: ATrackerApp, onRestart: () -> Unit, onOpenMal: () -> Uni
         }
 
         Section("Online catalogues") {
+            val adult by remember { app.database.settingDao().observe(ContentFilter.KEY) }.collectAsState(initial = null)
+            val adultScope = androidx.compose.runtime.rememberCoroutineScope()
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Text("Include 18+ and doujinshi results"); Text("Adult titles from AniList, MangaDex and MangaUpdates appear in search and Discover. Stays on this phone.", style = MaterialTheme.typography.labelSmall) }
+                Switch(adult != "off", { on -> adultScope.launch { app.database.settingDao().put(AppSettingEntity(ContentFilter.KEY, if (on) "on" else "off")) } })
+            }
             val diag by model.diagnostics.collectAsState()
             OutlinedButton(onClick = { model.testConnections() }, Modifier.fillMaxWidth()) { Text("Test connections") }
             diag?.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
@@ -246,6 +256,32 @@ fun SettingsScreen(app: ATrackerApp, onRestart: () -> Unit, onOpenMal: () -> Uni
                 "Import from your MyAnimeList account or an export file. You see a preview first, and nothing you already track is overwritten unless you choose it.",
                 style = MaterialTheme.typography.bodySmall
             )
+        }
+
+        Section("Updates") {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val uScope = androidx.compose.runtime.rememberCoroutineScope()
+            val current = remember { runCatching { androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(ctx.packageManager.getPackageInfo(ctx.packageName, 0)).toInt() }.getOrDefault(0) }
+            var status by remember { mutableStateOf("You have build $current.") }
+            var found by remember { mutableStateOf<UpdateInfo?>(null) }
+            Text(status, style = MaterialTheme.typography.bodyMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    status = "Checking…"
+                    uScope.launch {
+                        try {
+                            val u = UpdateChecker().check(current)
+                            found = u
+                            status = if (u == null) "You are on the newest build ($current)." else "Build ${u.build} is available."
+                        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) {
+                            status = "Could not check: ${e.message ?: e.javaClass.simpleName}"
+                        }
+                    }
+                }) { Text("Check for updates") }
+                found?.let { u -> Button(onClick = { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u.downloadUrl))) }) { Text("Download") } }
+            }
+            found?.let { Text(it.notes, style = MaterialTheme.typography.bodySmall) }
+            Text("Open the downloaded file and tap Install. It updates over the current app; your library, history and settings are kept. Take a backup first if you want extra safety.", style = MaterialTheme.typography.labelSmall)
         }
 
         Section("About") {

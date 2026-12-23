@@ -25,7 +25,7 @@ import java.util.Locale
  * AniList GraphQL API. Covers anime, manga, manhwa, manhua and (Japanese) light novels.
  * It does NOT contain Chinese/Korean web novels; those come from Wikidata or manual entry.
  * Rate limit is 30 requests/minute, so calls are spaced ~2.2s apart.
- * Adult-rated titles are excluded from search and browse.
+ * Adult-rated titles are included unless the owner turned that off ([ContentFilter]).
  */
 class AniListProvider(
     private val http: ApiHttp,
@@ -56,7 +56,7 @@ class AniListProvider(
             put("q", query.trim()); put("page", page)
             put("type", f.type); put("country", f.country); put("format", f.format); put("notFormat", f.notFormat)
         }
-        return runPage(SEARCH_QUERY, vars)
+        return runPage(withAdult(SEARCH_QUERY), vars)
     }
 
     override suspend fun browse(kind: BrowseKind, type: MediaType, page: Int): List<MediaMetadata> {
@@ -70,7 +70,7 @@ class AniListProvider(
             })
             put("statusNot", if (kind == BrowseKind.RECENT) "NOT_YET_RELEASED" else null)
         }
-        return runPage(BROWSE_QUERY, vars)
+        return runPage(withAdult(BROWSE_QUERY), vars)
     }
 
     override suspend fun detail(externalId: String): MediaMetadata? {
@@ -201,6 +201,8 @@ class AniListProvider(
         )
     }
 
+    private fun withAdult(q: String) = q.replace("ADULT_FILTER", if (ContentFilter.allowAdult) "" else "isAdult: false,")
+
     internal companion object {
         /** %name is replaced with $name so GraphQL variables do not clash with Kotlin templates. */
         private fun gql(s: String) = s.replace('%', '$')
@@ -223,7 +225,7 @@ class AniListProvider(
             FRAGMENT + """
             query(%q: String, %type: MediaType, %country: CountryCode, %format: MediaFormat, %notFormat: MediaFormat, %page: Int) {
               Page(page: %page, perPage: 20) {
-                media(search: %q, type: %type, countryOfOrigin: %country, format: %format, format_not: %notFormat, isAdult: false, sort: SEARCH_MATCH) { ...M }
+                media(search: %q, type: %type, countryOfOrigin: %country, format: %format, format_not: %notFormat, ADULT_FILTER sort: SEARCH_MATCH) { ...M }
               }
             }"""
         )
@@ -232,7 +234,7 @@ class AniListProvider(
             FRAGMENT + """
             query(%type: MediaType, %country: CountryCode, %format: MediaFormat, %notFormat: MediaFormat, %statusNot: MediaStatus, %sort: [MediaSort], %page: Int) {
               Page(page: %page, perPage: 20) {
-                media(type: %type, countryOfOrigin: %country, format: %format, format_not: %notFormat, status_not: %statusNot, isAdult: false, sort: %sort) { ...M }
+                media(type: %type, countryOfOrigin: %country, format: %format, format_not: %notFormat, status_not: %statusNot, ADULT_FILTER sort: %sort) { ...M }
               }
             }"""
         )

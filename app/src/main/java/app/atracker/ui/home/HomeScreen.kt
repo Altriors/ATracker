@@ -1,5 +1,8 @@
 package app.atracker.ui.home
 
+import app.atracker.data.UpdateChecker
+import app.atracker.data.UpdateInfo
+import app.atracker.data.db.AppSettingEntity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,7 +70,32 @@ fun HomeScreen(app: ATrackerApp, onOpen: (Long) -> Unit, onDiscover: () -> Unit)
 
     val current = items.filter { it.entry.status == LibraryStatus.CURRENT.name }.sortedByDescending { it.entry.lastActivityAt ?: it.entry.updatedAt }
 
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var update by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<UpdateInfo?>(null) }
+    // Quiet once-a-day check; a failure (offline) is ignored.
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        val dao = app.database.settingDao()
+        val last = dao.get("update.lastCheck")?.toLongOrNull() ?: 0L
+        if (System.currentTimeMillis() - last < 24 * 3_600_000L) return@LaunchedEffect
+        try {
+            val build = androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(ctx.packageManager.getPackageInfo(ctx.packageName, 0)).toInt()
+            update = UpdateChecker().check(build)
+            dao.put(AppSettingEntity("update.lastCheck", System.currentTimeMillis().toString()))
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { }
+    }
+
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        update?.let { u ->
+            item {
+                androidx.compose.material3.Card(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("Update available (build ${u.build})", style = MaterialTheme.typography.titleMedium)
+                        Text(u.notes.substringAfter("What's new:", "").trim().ifEmpty { "A newer version of ATracker is ready." }, style = MaterialTheme.typography.bodyMedium)
+                        androidx.compose.material3.TextButton(onClick = { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u.downloadUrl))) }) { Text("Download") }
+                    }
+                }
+            }
+        }
         if (current.isNotEmpty()) {
             item { Header("Continue") }
             item {

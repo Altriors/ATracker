@@ -13,7 +13,7 @@ import kotlinx.serialization.json.put
 /**
  * MangaUpdates official API (no key). Strongest source for web novels and for manhwa/manhua.
  * Its "Novel" type does not separate light from web novels, so novels are offered as web novels.
- * Doujinshi, artbooks and adult-genre series are filtered out.
+ * Doujinshi, artbooks and adult-genre series are filtered out unless adult content is switched on ([ContentFilter]); doujinshi then appear as manga.
  */
 class MangaUpdatesProvider(
     private val http: ApiHttp,
@@ -48,10 +48,11 @@ class MangaUpdatesProvider(
             "Manhwa" -> MediaType.MANHWA
             "Manhua" -> MediaType.MANHUA
             "Novel" -> MediaType.WEB_NOVEL
-            else -> return null // Doujinshi, Artbook, OEL ... are not tracked categories
+            "Doujinshi" -> if (ContentFilter.allowAdult) MediaType.MANGA else return null
+            else -> return null // Artbook, OEL ... are not tracked categories
         }
         val genres = r["genres"].arr().orEmpty().mapNotNull { it["genre"].str() }
-        if (genres.any { it in ADULT }) return null
+        if (!ContentFilter.allowAdult && genres.any { it in ADULT }) return null
         val image = r["image"]["url"]
         val completed = (r["completed"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.toBooleanStrictOrNull()
         val year = r["year"].str()?.take(4)?.toIntOrNull()

@@ -57,10 +57,18 @@ class NewProvidersTest {
 
     @Test fun mangaUpdatesKeepsNovelsAndDropsDoujinshiAndAdult() = runBlocking {
         val p = MangaUpdatesProvider(Fixtures.http { 200 to mu })
-        val r = p.search("overgeared", null)
+        ContentFilter.allowAdult = false
+        val r = try { p.search("overgeared", null) } finally { ContentFilter.allowAdult = true }
         assertEquals(1, r.size)
         assertEquals(MediaType.WEB_NOVEL, r[0].mediaType); assertEquals("55", r[0].externalId); assertEquals(81, r[0].averageScore)
         assertNull(r[0].totalChapters)
+    }
+
+    @Test fun mangaUpdatesIncludesDoujinshiAndAdultWhenAllowed() = runBlocking {
+        ContentFilter.allowAdult = true
+        val r = MangaUpdatesProvider(Fixtures.http { 200 to mu }).search("x", null)
+        assertEquals(setOf("55", "56", "57"), r.map { it.externalId }.toSet())
+        assertEquals(MediaType.MANGA, r.first { it.externalId == "56" }.mediaType)
     }
 
     @Test fun malApiNodeKeepsEveryProvidedField() {
