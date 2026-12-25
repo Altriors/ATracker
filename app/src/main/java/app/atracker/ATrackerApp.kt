@@ -26,6 +26,9 @@ class ATrackerApp : Application() {
                 app.atracker.data.provider.ContentFilter.allowAdult = app.atracker.data.provider.ContentFilter.fromSetting(it)
             }
         }
+        kotlinx.coroutines.MainScope().launch {
+            database.settingDao().observe(app.atracker.data.provider.TmdbKey.SETTING).collect { app.atracker.data.provider.TmdbKey.value = it }
+        }
     }
     val catalogueRepository by lazy {
         CatalogueRepository(database, mediaRepository, CatalogueRepository.defaultProviders())

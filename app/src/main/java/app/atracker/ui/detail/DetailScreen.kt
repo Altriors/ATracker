@@ -308,7 +308,7 @@ private fun InfoSection(model: DetailViewModel, m: MediaEntity) {
         if (t.isNotEmpty()) Text("Tags: ${t.joinToString(", ")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         fun names(r: CreditRole) = credits.filter { it.role == r.name }.map { it.name }.distinct()
-        listOf(CreditRole.AUTHOR to "Author", CreditRole.ARTIST to "Artist", CreditRole.STUDIO to "Studio", CreditRole.PUBLISHER to "Publisher").forEach { (role, label) ->
+        listOf(CreditRole.AUTHOR to "Author", CreditRole.ARTIST to "Artist", CreditRole.STUDIO to "Studio", CreditRole.PUBLISHER to "Publisher", CreditRole.DIRECTOR to "Director").forEach { (role, label) ->
             val n = names(role)
             if (n.isNotEmpty()) Text("$label: ${n.joinToString(", ")}", style = MaterialTheme.typography.bodyMedium)
         }
@@ -318,7 +318,7 @@ private fun InfoSection(model: DetailViewModel, m: MediaEntity) {
             Spacer(Modifier.height(12.dp))
             Text("Data from", style = MaterialTheme.typography.titleSmall)
             external.forEach { s ->
-                val name = when (s.provider) { "anilist" -> "AniList"; "mangadex" -> "MangaDex"; "wikidata" -> "Wikidata"; else -> s.provider }
+                val name = when (s.provider) { "anilist" -> "AniList"; "mangadex" -> "MangaDex"; "wikidata" -> "Wikidata"; "tmdb" -> "TMDB"; "kitsu" -> "Kitsu"; "mangaupdates" -> "MangaUpdates"; else -> s.provider }
                 if (s.url != null) TextButton(onClick = { runCatching { uri.openUri(s.url) } }) { Text("$name (open page)") }
                 else Text(name, style = MaterialTheme.typography.bodySmall)
             }

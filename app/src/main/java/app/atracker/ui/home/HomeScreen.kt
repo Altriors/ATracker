@@ -1,5 +1,7 @@
 package app.atracker.ui.home
 
+import app.atracker.data.Suggestions
+import app.atracker.domain.MediaMetadata
 import app.atracker.ui.common.ratingText
 import app.atracker.data.backup.AutoBackup
 import app.atracker.domain.Streak
@@ -135,24 +137,77 @@ fun HomeScreen(app: ATrackerApp, onOpen: (Long) -> Unit, onDiscover: () -> Unit)
                 }
             }
         }
-        val planned = items.filter { it.entry.status == LibraryStatus.PLANNED.name }
-        if (planned.isNotEmpty()) item {
-            // "Surprise me": a random title from your plan-to-watch/read list; the shuffle button picks another.
-            var pick by androidx.compose.runtime.remember(planned.size) { androidx.compose.runtime.mutableStateOf(planned.random()) }
-            var spinning by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-            val spinScope = androidx.compose.runtime.rememberCoroutineScope()
+        item {
+            // "Surprise me": by default a title you have NOT added yet (from the online catalogues); the chip switches to your plan list.
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            val planned = items.filter { it.entry.status == LibraryStatus.PLANNED.name }
+            var fromPlan by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            var fresh by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<List<MediaMetadata>>(emptyList()) }
+            var loading by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(true) }
+            var failed by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+            var index by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(0) }
+            var planPick by androidx.compose.runtime.remember(planned.size) { androidx.compose.runtime.mutableStateOf(planned.randomOrNull()) }
+            var note by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+            fun loadFresh() {
+                loading = true; failed = null
+                scope.launch {
+                    try {
+                        val r = Suggestions.load(app, Suggestions.BROWSABLE, 20)
+                        fresh = r.items; index = 0
+                        if (r.items.isEmpty()) failed = "Could not find new titles right now. Check your connection."
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { failed = e.message ?: "Could not load" }
+                    loading = false
+                }
+            }
+            androidx.compose.runtime.LaunchedEffect(Unit) { loadFresh() }
             androidx.compose.material3.Card(Modifier.fillMaxWidth().padding(16.dp, 12.dp, 16.dp, 0.dp)) {
-                androidx.compose.foundation.layout.Row(Modifier.padding(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Cover(pick.media.coverUrl, Modifier.size(width = 64.dp, height = 92.dp).clickable { onOpen(pick.media.id) }, corner = 8.dp)
-                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text("Can't decide? Spin the wheel", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                        Text(pick.media.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text("From your ${planned.size} planned titles", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Column(Modifier.padding(12.dp)) {
+                    androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Text("Surprise me", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                        androidx.compose.material3.FilterChip(selected = !fromPlan, onClick = { fromPlan = false }, label = { Text("New for me") })
+                        androidx.compose.material3.FilterChip(selected = fromPlan, onClick = { fromPlan = true }, label = { Text("From my plan") }, modifier = Modifier.padding(start = 6.dp))
                     }
-                    androidx.compose.material3.FilledTonalButton(enabled = !spinning, onClick = {
-                        // Roulette: covers flick past quickly, then slow down and land on the pick.
-                        spinScope.launch { spinning = true; var d = 40L; repeat(14) { pick = planned.random(); kotlinx.coroutines.delay(d); d += 28 }; spinning = false }
-                    }) { Text(if (spinning) "…" else "Spin") }
+                    val pick = fresh.getOrNull(index)
+                    when {
+                        fromPlan && planPick == null -> Text("Nothing in your plan list yet.", style = MaterialTheme.typography.bodySmall)
+                        fromPlan -> planPick?.let { p ->
+                            androidx.compose.foundation.layout.Row(Modifier.padding(top = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Cover(p.media.coverUrl, Modifier.size(width = 64.dp, height = 92.dp).clickable { onOpen(p.media.id) }, corner = 8.dp)
+                                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                    Text(p.media.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text("From your ${planned.size} planned titles", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                androidx.compose.material3.FilledTonalButton(onClick = { planPick = planned.random() }) { Text("Shuffle") }
+                            }
+                        }
+                        loading -> Text("Finding something new…", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+                        failed != null -> {
+                            Text(failed ?: "", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
+                            androidx.compose.material3.TextButton(onClick = { loadFresh() }) { Text("Try again") }
+                        }
+                        pick != null -> androidx.compose.foundation.layout.Row(Modifier.padding(top = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Cover(pick.coverUrl, Modifier.size(width = 64.dp, height = 92.dp).clickable {
+                                scope.launch { try { onOpen(app.catalogueRepository.open(pick)) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { note = "Could not open: ${e.message}" } }
+                            }, corner = 8.dp)
+                            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                                Text(pick.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(listOfNotNull(pick.mediaType.label, pick.startYear?.toString(), pick.genres.firstOrNull()).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                androidx.compose.foundation.layout.Row {
+                                    androidx.compose.material3.TextButton(onClick = {
+                                        scope.launch {
+                                            try {
+                                                val added = app.catalogueRepository.open(pick).let { id -> app.libraryRepository.addToLibrary(id) }
+                                                note = if (added) "Added “${pick.title}”." else "Already in your library."
+                                                index = (index + 1) % maxOf(fresh.size, 1)
+                                            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { note = "Could not add: ${e.message}" }
+                                        }
+                                    }) { Text("Add") }
+                                    androidx.compose.material3.FilledTonalButton(onClick = { index = (index + 1) % maxOf(fresh.size, 1) }) { Text("Another") }
+                                }
+                            }
+                        }
+                    }
+                    note?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary) }
                 }
             }
         }

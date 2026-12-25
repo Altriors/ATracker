@@ -183,6 +183,7 @@ class CatalogueRepository(
             // Kitsu answers HTTP 406 unless the JSON:API media type is requested.
             KitsuProvider(ApiHttp(RateLimiter(400), accept = "application/vnd.api+json")),
             MangaUpdatesProvider(ApiHttp(RateLimiter(500))),
+            TmdbProvider(ApiHttp(RateLimiter(150))),
             WikidataProvider(ApiHttp(RateLimiter(250)))
         )
     }

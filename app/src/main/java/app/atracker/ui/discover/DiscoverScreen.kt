@@ -266,5 +266,8 @@ private fun providerName(id: String) = when (id) {
     "mangadex" -> "MangaDex"
     "wikidata" -> "Wikidata"
     "jikan" -> "Jikan"
+    "tmdb" -> "TMDB"
+    "kitsu" -> "Kitsu"
+    "mangaupdates" -> "MangaUpdates"
     else -> id
 }

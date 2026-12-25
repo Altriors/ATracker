@@ -1,5 +1,6 @@
 package app.atracker.ui.settings
 
+import app.atracker.data.provider.TmdbKey
 import app.atracker.data.UpdateChecker
 import app.atracker.data.UpdateInfo
 import app.atracker.data.provider.ContentFilter
@@ -207,6 +208,16 @@ fun SettingsScreen(app: ATrackerApp, onRestart: () -> Unit, onOpenMal: () -> Uni
         }
 
         Section("Online catalogues") {
+            val savedKey by remember { app.database.settingDao().observe(TmdbKey.SETTING) }.collectAsState(initial = null)
+            var keyText by remember(savedKey) { mutableStateOf(savedKey.orEmpty()) }
+            val keyScope = androidx.compose.runtime.rememberCoroutineScope()
+            Text("Movies (any language) come from TMDB, which needs your own free key: create an account at themoviedb.org → Settings → API, then paste the \"API Key\" (or the \"API Read Access Token\") here.", style = MaterialTheme.typography.bodySmall)
+            androidx.compose.material3.OutlinedTextField(keyText, { keyText = it }, label = { Text("TMDB key") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { keyScope.launch { app.database.settingDao().put(AppSettingEntity(TmdbKey.SETTING, keyText.trim())) } }) { Text("Save key") }
+                if (savedKey.orEmpty().isNotEmpty()) TextButton(onClick = { keyScope.launch { app.database.settingDao().put(AppSettingEntity(TmdbKey.SETTING, "")) } }) { Text("Remove") }
+            }
+            Text("This product uses the TMDB API but is not endorsed or certified by TMDB.", style = MaterialTheme.typography.labelSmall)
             val adult by remember { app.database.settingDao().observe(ContentFilter.KEY) }.collectAsState(initial = null)
             val adultScope = androidx.compose.runtime.rememberCoroutineScope()
             Row(verticalAlignment = Alignment.CenterVertically) {

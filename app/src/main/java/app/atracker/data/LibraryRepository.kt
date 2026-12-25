@@ -12,7 +12,7 @@ import app.atracker.domain.ProgressUnit
 
 /** The tracked total for the unit this media type is measured in; null when unknown. */
 fun MediaEntity.trackedTotal(): Int? = when (MediaType.from(mediaType).progressUnit) {
-    ProgressUnit.EPISODE -> totalEpisodes
+    ProgressUnit.EPISODE, ProgressUnit.FILM -> totalEpisodes
     ProgressUnit.VOLUME -> totalVolumes
     else -> totalChapters
 }

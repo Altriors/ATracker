@@ -1,5 +1,6 @@
 package app.atracker.ui.discover
 
+import app.atracker.data.Suggestions
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.atracker.ATrackerApp
@@ -80,27 +81,15 @@ class DiscoverViewModel(private val app: ATrackerApp) : ViewModel() {
         tunnelJob = viewModelScope.launch {
             _tunnel.value = TunnelState(loading = true)
             val chosen = _state.value.type
-            val types = if (chosen != null) listOf(chosen) else listOf(MediaType.ANIME, MediaType.MANGA, MediaType.MANHWA, MediaType.MANHUA, MediaType.LIGHT_NOVEL)
+            val types = if (chosen != null) listOf(chosen) else Suggestions.BROWSABLE
             if (types.all { it == MediaType.WEB_NOVEL }) {
                 _tunnel.value = TunnelState(message = "Web novels can't be browsed online. Pick another category, or search by name.")
                 return@launch
             }
             try {
-                val lib = app.database.libraryDao()
-                val knownIds = lib.librarySources().map { it.provider to it.externalId }.toSet()
-                val knownTitles = lib.libraryTitles().map { it.lowercase() }.toSet()
-                val outcomes = types.map { t ->
-                    async {
-                        val kind = if (kotlin.random.Random.nextInt(3) == 0) BrowseKind.RECENT else BrowseKind.POPULAR
-                        try { app.catalogueRepository.browse(kind, t, kotlin.random.Random.nextInt(1, 6)) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
-                    }
-                }.awaitAll().filterNotNull()
-                val items = outcomes.flatMap { it.remote }
-                    .filter { it.coverUrl != null && (it.provider to it.externalId) !in knownIds && it.title.lowercase() !in knownTitles }
-                    .distinctBy { it.title.lowercase() }.shuffled().take(36)
-                val errors = outcomes.flatMap { it.errors.entries }.joinToString { "${it.key}: ${it.value}" }
-                _tunnel.value = if (items.isEmpty()) TunnelState(message = "Nothing new could be loaded." + (if (errors.isNotEmpty()) " ($errors)" else " Check your connection and try again."))
-                else TunnelState(items = items)
+                val r = Suggestions.load(app, types)
+                _tunnel.value = if (r.items.isEmpty()) TunnelState(message = "Nothing new could be loaded." + (if (r.errors.isNotEmpty()) " (${r.errors})" else " Check your connection and try again."))
+                else TunnelState(items = r.items)
             } catch (e: CancellationException) { throw e } catch (e: Exception) {
                 _tunnel.value = TunnelState(message = "Could not load: ${e.message ?: e.javaClass.simpleName}")
             }

@@ -48,7 +48,8 @@ class ApiHttp(
 
     private class Raw(val code: Int, val retryAfterSec: Long?, val body: String)
 
-    suspend fun get(url: String): String = execute(Request.Builder().url(url).get())
+    suspend fun get(url: String, headers: Map<String, String> = emptyMap()): String =
+        execute(Request.Builder().url(url).get().also { b -> headers.forEach { (k, v) -> b.header(k, v) } })
 
     suspend fun postJson(url: String, json: String): String =
         execute(Request.Builder().url(url).post(json.toRequestBody("application/json".toMediaType())))

@@ -80,7 +80,7 @@ fun ManualEntryScreen(app: ATrackerApp, editId: Long?, prefillTitle: String, onB
                 status = PublicationStatus.from(m.pubStatus); year = m.startYear?.toString().orEmpty()
                 cover = m.coverUrl.orEmpty(); synopsis = m.synopsis.orEmpty()
                 total = when (type.progressUnit) {
-                    ProgressUnit.EPISODE -> m.totalEpisodes
+                    ProgressUnit.EPISODE, ProgressUnit.FILM -> m.totalEpisodes
                     ProgressUnit.VOLUME -> m.totalVolumes
                     else -> m.totalChapters
                 }?.toString().orEmpty()
@@ -163,7 +163,7 @@ fun ManualEntryScreen(app: ATrackerApp, editId: Long?, prefillTitle: String, onB
                         titleNative = native.trim().ifBlank { null },
                         alternativeTitles = split(alts), synopsis = synopsis.trim().ifBlank { null },
                         coverUrl = cover.trim().ifBlank { null }, pubStatus = status,
-                        totalEpisodes = if (unit == ProgressUnit.EPISODE) totalNum else null,
+                        totalEpisodes = if (unit == ProgressUnit.EPISODE || unit == ProgressUnit.FILM) totalNum else null,
                         totalChapters = if (unit == ProgressUnit.CHAPTER) totalNum else null,
                         totalVolumes = if (unit == ProgressUnit.VOLUME) totalNum else if (unit == ProgressUnit.CHAPTER) volNum else null,
                         startYear = yearNum, startDate = yearNum?.toString(),
