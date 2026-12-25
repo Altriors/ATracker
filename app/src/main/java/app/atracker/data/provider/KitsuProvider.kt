@@ -24,7 +24,7 @@ class KitsuProvider(
     override val displayName = "Kitsu"
 
     /** Anime is included as a second source in case AniList is unreachable or blocked on the user's network. */
-    override fun supports(type: MediaType) = true
+    override fun supports(type: MediaType) = type != MediaType.MOVIE
 
     private fun subtypeFor(type: MediaType?): String? = when (type) {
         MediaType.MANGA -> "manga"

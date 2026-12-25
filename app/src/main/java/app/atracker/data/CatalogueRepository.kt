@@ -6,6 +6,7 @@ import app.atracker.data.db.MediaEntity
 import app.atracker.data.provider.AniListProvider
 import app.atracker.data.provider.ApiHttp
 import app.atracker.data.provider.BrowseKind
+import app.atracker.data.provider.TmdbProvider
 import app.atracker.data.provider.KitsuProvider
 import app.atracker.data.provider.MangaDexProvider
 import app.atracker.data.provider.MangaUpdatesProvider

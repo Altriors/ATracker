@@ -35,7 +35,7 @@ class AniListProvider(
     override fun lastResponse(): String = http.lastResponse
     override val displayName = "AniList"
 
-    override fun supports(type: MediaType) = type != MediaType.WEB_NOVEL
+    override fun supports(type: MediaType) = type != MediaType.WEB_NOVEL && type != MediaType.MOVIE
 
     private class Filter(val type: String?, val country: String?, val format: String?, val notFormat: String?)
 
@@ -47,6 +47,7 @@ class AniListProvider(
         MediaType.MANHUA -> Filter("MANGA", "CN", null, "NOVEL")
         MediaType.LIGHT_NOVEL -> Filter("MANGA", "JP", "NOVEL", null)
         MediaType.WEB_NOVEL -> Filter("MANGA", null, "NOVEL", null)
+        MediaType.MOVIE -> Filter(null, null, null, null) // never used: AniList does not support live-action films
     }
 
     override suspend fun search(query: String, type: MediaType?, page: Int): List<MediaMetadata> {
